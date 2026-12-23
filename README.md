@@ -118,7 +118,7 @@ Your service gets a header for each thing that is known, and none for what isn't
 | `allowIps` | | Addresses and ranges never looked up |
 | `allowPaths` | | Path prefixes never looked up, such as `/webhooks/` |
 | `blockMessage` | | The sentence a refused visitor reads, in place of one naming what was found |
-| `failClosed` | `false` | `true` refuses visitors while a lookup can't be made |
+| `failClosed` | `false` | `true` refuses visitors while a lookup can't be made, or a database it was reading is gone |
 | `forward` | `true` | Whether your service gets the headers |
 | `timeoutMs` | `2500` | How long an API lookup may hold a request before the visitor is let through |
 | `cacheTtl` | `3600` | How long an API answer is kept, in seconds |
@@ -170,11 +170,11 @@ for id in ip_country_v1 ip_asn_v1 tor_ip_v1 relay_ip_v1; do
 done
 ```
 
-Run it again on a schedule. A new file is in use within a minute of its `mv`, with no restart.
+Run it again on a schedule. A new file is in use within a minute of its `mv`, with no restart. If one is taken away or written over where it lies, the others still answer, and `X-InternetData-Error` says `database` until it's back.
 
 ## Costs and failures
 
-An address is looked up once and its answer kept: an hour from the API, a minute from the databases. Requests that arrive together from one address share a lookup. Private addresses are never looked up.
+An address is looked up once and its answer kept: an hour from the API, a minute from the databases. Every router whose middleware has the same key and lookup settings shares those answers, and they outlast a change of Traefik's dynamic configuration. Private addresses are never looked up.
 
 If the API doesn't answer within `timeoutMs`, or your quota is used up, the visitor goes through with the reason in `X-InternetData-Error`, unless `failClosed` is `true`.
 
@@ -186,7 +186,7 @@ With `apiKey`, the visitor's IP address and your key, to `https://api.internetda
 
 ## Development
 
-`make test` runs the tests, `make yaegi` runs them again in the interpreter Traefik uses, and `make e2e` runs the plugin in four Traefik setups, in Docker. `testdata/` holds a small copy of each database, which `scripts/testdata.sh` writes with the [`mmdb`](https://github.com/internetdata/mmdb) command.
+`make test` runs the tests, `make yaegi` runs them again in the interpreter Traefik uses, and `make e2e` runs the plugin in the oldest and newest Traefik it supports, in Docker. `testdata/` holds a small copy of each database, which `scripts/testdata.sh` writes with the [`mmdb`](https://github.com/internetdata/mmdb) command.
 
 To try a change in your own Traefik, mount this folder at `/plugins-local/src/github.com/internetdata/traefik-plugin` and name it under `experimental.localPlugins`.
 

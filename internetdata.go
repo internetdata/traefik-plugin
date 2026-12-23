@@ -8,11 +8,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -52,7 +54,7 @@ func CreateConfig() *Config {
 	}
 }
 
-// source answers what is known of an address.
+// source answers what is known of an address. An error beside a record is a part of it that couldn't be read.
 type source interface {
 	lookup(ip string) (*record, error)
 }
@@ -116,12 +118,14 @@ func newSource(config *Config, logger *logger) (source, error) {
 	case config.Databases != "" && key != "":
 		return nil, errors.New("internetdata: apiKey and databases are both set: set one of them")
 	case config.Databases != "":
-		// Not returned as it comes: Yaegi loses the error where both results pass through at once.
-		files, err := openDatabases(config.Databases, config.CacheSize, logger)
-		if err != nil {
-			return nil, err
-		}
-		return files, nil
+		return sources.of(fmt.Sprintf("%q %d", config.Databases, config.CacheSize), func() (source, error) {
+			// Not returned as it comes: Yaegi loses the error where both results pass through at once.
+			files, err := openDatabases(config.Databases, config.CacheSize, logger)
+			if err != nil {
+				return nil, err
+			}
+			return files, nil
+		})
 	case key == "":
 		return nil, errors.New("internetdata: set apiKey, or databases to a folder of InternetData's MMDB files")
 	}
@@ -131,8 +135,40 @@ func newSource(config *Config, logger *logger) (source, error) {
 			return nil, errors.New("internetdata: apiKey holds a character no key has: copy it again from the console")
 		}
 	}
-	return newClient(key, config.BaseURL, time.Duration(config.TimeoutMs)*time.Millisecond,
-		time.Duration(config.CacheTTL)*time.Second, config.CacheSize), nil
+	settings := fmt.Sprintf("%q %q %d %d %d", key, config.BaseURL, config.TimeoutMs, config.CacheTTL, config.CacheSize)
+	return sources.of(settings, func() (source, error) {
+		return newClient(key, config.BaseURL, time.Duration(config.TimeoutMs)*time.Millisecond,
+			time.Duration(config.CacheTTL)*time.Second, config.CacheSize), nil
+	})
+}
+
+// sources is what middlewares of the same settings share, their answers above all. Traefik makes one middleware for each
+// router that names it, and all of them again whenever its configuration changes.
+var sources = &shared{made: map[string]source{}}
+
+// maxShared is far past the settings one Traefik has at a time, for one whose configuration never settles.
+const maxShared = 50
+
+type shared struct {
+	mu   sync.Mutex
+	made map[string]source
+}
+
+func (s *shared) of(settings string, build func() (source, error)) (source, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if have, ok := s.made[settings]; ok {
+		return have, nil
+	}
+	built, err := build()
+	if err != nil {
+		return nil, err
+	}
+	if len(s.made) >= maxShared {
+		s.made = map[string]source{}
+	}
+	s.made[settings] = built
+	return built, nil
 }
 
 func (m *middleware) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
@@ -153,10 +189,15 @@ func (m *middleware) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 		if m.forward {
 			req.Header.Set("X-InternetData-Error", errorKind(err))
 		}
-		m.next.ServeHTTP(rw, req)
-		return
+		if found == nil {
+			m.next.ServeHTTP(rw, req)
+			return
+		}
 	}
-	matched := m.rules.judge(found, m.logger)
+	if err == nil {
+		m.rules.warn(found, m.logger)
+	}
+	matched := m.rules.judge(found)
 	if len(matched) > 0 {
 		m.logger.match(m.log, ip.String(), matched, req.URL.Path)
 		if !m.log {
@@ -184,6 +225,8 @@ func (m *middleware) allowed(ip net.IP, req *http.Request) bool {
 // evasive is whether a server can read a path as leading elsewhere: /webhooks/..%2Fadmin is /admin to many.
 func evasive(url *url.URL) bool {
 	for _, part := range strings.FieldsFunc(url.Path, func(r rune) bool { return r == '/' || r == '\\' }) {
+		// Java's servers read a part up to its first semicolon, so ..; is .. there.
+		part = strings.SplitN(part, ";", 2)[0]
 		if part == "." || part == ".." {
 			return true
 		}
@@ -210,29 +253,33 @@ func (m *middleware) refuse(rw http.ResponseWriter, req *http.Request, ip string
 
 // logger writes to Traefik's own output, which is all a plugin can write to.
 type logger struct {
-	name  string
-	once  *onceEach
-	spent *onceEach
+	name string
 }
 
+// Kept for every middleware together, since Traefik makes them again and again (sources).
+var (
+	warned = newOnceEach(time.Hour)
+	failed = newOnceEach(time.Minute)
+)
+
 func newLogger(name string) *logger {
-	return &logger{name: name, once: newOnceEach(0), spent: newOnceEach(time.Minute)}
+	return &logger{name: name}
 }
 
 func (l *logger) write(message string) {
 	_, _ = os.Stdout.WriteString("[internetdata] " + l.name + ": " + message + "\n")
 }
 
-// warn says each message once, since a misconfiguration is the same on every request.
+// warn says each message once an hour, since a misconfiguration is the same on every request.
 func (l *logger) warn(message string) {
-	if l.once.first(message) {
+	if warned.first(l.name + " " + message) {
 		l.write(message)
 	}
 }
 
 // failure says why lookups fail, at most once a minute for each reason.
 func (l *logger) failure(err error) {
-	if l.spent.first(errorKind(err)) {
+	if failed.first(l.name + " " + errorKind(err)) {
 		l.write("a lookup failed (" + errorKind(err) + "): " + err.Error())
 	}
 }

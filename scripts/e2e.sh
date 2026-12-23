@@ -6,7 +6,7 @@ set -euo pipefail
 
 node="${NODE_IMAGE:-node:24-slim}"
 versions=("$@")
-[ "${#versions[@]}" -gt 0 ] || versions=(v3.8.2 v3.8.2+v2 v3.7.22 v2.11.66)
+[ "${#versions[@]}" -gt 0 ] || versions=(v3.8.2 v3.8.2+v2 v3.7.22 v2.11.66 v2.11.0)
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 network="internetdata-traefik-$$"
@@ -20,6 +20,7 @@ http:
   routers:
     plain: { rule: "Host(\`plain.test\`)", service: site }
     api: { rule: "Host(\`api.test\`)", service: site, middlewares: [api] }
+    api-too: { rule: "Host(\`api-too.test\`)", service: site, middlewares: [api] }
     refuse: { rule: "Host(\`refuse.test\`)", service: site, middlewares: [refuse] }
     files: { rule: "Host(\`files.test\`)", service: site, middlewares: [files] }
     broken: { rule: "Host(\`broken.test\`)", service: site, middlewares: [broken] }

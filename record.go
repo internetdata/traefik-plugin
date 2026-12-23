@@ -10,9 +10,12 @@ import (
 type record struct {
 	// flags holds each signal the answer has. One it leaves out isn't in your plan or your databases, which is not
 	// the same as false.
-	flags         map[string]bool
+	flags map[string]bool
+	// hasCountry, hasASN and hasCompany are whether the answer says anything on them, whatever it says.
+	hasCountry    bool
 	country       string
 	city          string
+	hasASN        bool
 	asn           int64
 	asName        string
 	networkType   string
@@ -29,13 +32,33 @@ type record struct {
 var proxySignals = []string{"pubproxy", "resproxy", "mobproxy", "dcproxy", "ispproxy"}
 
 // dropRecord takes away every X-InternetData header a visitor sent, spelled with underscores or dots too, which some
-// servers read as dashes. That is what lets the service behind Traefik trust the ones it gets.
+// servers read as dashes. That is what lets the service behind Traefik trust the ones it gets. One named in Connection
+// goes too: a proxy drops the headers named there on the way to the service, so on Traefik 2.11.0 and 3.0.0 a visitor on a
+// VPN could have had its mark taken off. Later releases clean Connection themselves.
 func dropRecord(headers http.Header) {
 	for name := range headers {
-		if strings.HasPrefix(aliases.Replace(strings.ToLower(name)), "x-internetdata") {
+		if isRecord(name) {
 			delete(headers, name)
 		}
 	}
+	named := strings.Split(strings.Join(headers.Values("Connection"), ","), ",")
+	kept := make([]string, 0, len(named))
+	for _, name := range named {
+		if name = strings.TrimSpace(name); !isRecord(name) {
+			kept = append(kept, name)
+		}
+	}
+	if len(kept) == len(named) {
+		return
+	}
+	headers.Del("Connection")
+	if len(kept) > 0 {
+		headers.Set("Connection", strings.Join(kept, ", "))
+	}
+}
+
+func isRecord(name string) bool {
+	return strings.HasPrefix(aliases.Replace(strings.ToLower(name)), "x-internetdata")
 }
 
 var aliases = strings.NewReplacer("_", "-", ".", "-")

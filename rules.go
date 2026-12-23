@@ -73,21 +73,16 @@ func readCountries(setting string, entries []string, into map[string]bool) error
 }
 
 // judge names what a visitor matches: a signal block names, or country, asn or company. A rule on something the answer
-// doesn't have never matches, and the log says so once. A bot whose operator vouches for its address is never refused
-// for where it comes from: search engines crawl from hosting networks, and from one country.
-func (r *rules) judge(found *record, logger *logger) []string {
+// doesn't have never matches. A bot whose operator vouches for its address is never refused for where it comes from:
+// search engines crawl from hosting networks, and from one country.
+func (r *rules) judge(found *record) []string {
 	if found.verifiedBot {
 		return nil
 	}
 	var matched []string
 	for _, signal := range r.block {
-		holds, known := found.flags[signal]
-		if !known {
-			logger.warn("block names " + signal + ", which your plan or your databases don't answer, so it never matches")
-			continue
-		}
 		// iCloud Private Relay and company gateways run on hosting networks, so a relay is judged as a relay alone.
-		if holds && !(signal == "hosting" && found.flags["relay"]) {
+		if found.flags[signal] && !(signal == "hosting" && found.flags["relay"]) {
 			matched = append(matched, signal)
 		}
 	}
@@ -99,14 +94,34 @@ func (r *rules) judge(found *record, logger *logger) []string {
 	if found.asn > 0 && r.blockASNs[found.asn] {
 		matched = append(matched, "asn")
 	}
-	if len(r.blockCompanies) > 0 {
-		if !found.hasCompany {
-			logger.warn("blockCompanies is set, but your plan or your databases don't answer the company, so it never matches")
-		} else if r.blockCompanies[strings.ToLower(found.companyDomain)] || r.blockCompanies[strings.ToLower(found.company)] {
-			matched = append(matched, "company")
-		}
+	if found.hasCompany && (r.blockCompanies[strings.ToLower(found.companyDomain)] ||
+		r.blockCompanies[strings.ToLower(found.company)]) {
+		matched = append(matched, "company")
 	}
 	return matched
+}
+
+const neverAnswered = "your plan or your databases don't answer, so it never matches"
+
+// warn names the rules on what no answer has, since nothing else shows that they never match.
+func (r *rules) warn(found *record, logger *logger) {
+	for _, signal := range r.block {
+		if _, known := found.flags[signal]; !known {
+			logger.warn("block names " + signal + ", which " + neverAnswered)
+		}
+	}
+	if len(r.blockCountries) > 0 && !found.hasCountry {
+		logger.warn("blockCountries is a rule on the country, which " + neverAnswered)
+	}
+	if len(r.allowCountries) > 0 && !found.hasCountry {
+		logger.warn("allowCountries is a rule on the country, which " + neverAnswered)
+	}
+	if len(r.blockASNs) > 0 && !found.hasASN {
+		logger.warn("blockAsns is a rule on the network, which " + neverAnswered)
+	}
+	if len(r.blockCompanies) > 0 && !found.hasCompany {
+		logger.warn("blockCompanies is a rule on the company, which " + neverAnswered)
+	}
 }
 
 func contains(list []string, entry string) bool {

@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -175,6 +177,42 @@ func TestAFieldThePlanLeavesOutIsAbsent(t *testing.T) {
 	}
 }
 
+func TestARuleThatCanNeverMatchIsNamedOnce(t *testing.T) {
+	folder := t.TempDir()
+	raw, err := os.ReadFile(filepath.Join("testdata", "tor_ip_v1.mmdb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "tor.mmdb"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	config := CreateConfig()
+	config.Databases = folder
+	config.Block = []string{"tor", "vpn"}
+	config.AllowCountries = []string{"US"}
+	config.BlockASNs = []string{"AS1"}
+	config.BlockCompanies = []string{"example.com"}
+	handler, err := New(context.Background(), &site{}, config, "unanswered")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rw := visit(handler, "8.8.8.8:1", nil); rw.Code != http.StatusOK {
+		t.Errorf("answered %d", rw.Code)
+	}
+	warned.mu.Lock()
+	defer warned.mu.Unlock()
+	said := []string{}
+	for message := range warned.seen {
+		if strings.HasPrefix(message, "unanswered ") {
+			said = append(said, strings.Fields(message)[1])
+		}
+	}
+	sort.Strings(said)
+	if got := strings.Join(said, " "); got != "allowCountries block blockAsns blockCompanies" {
+		t.Errorf("the log names %s", got)
+	}
+}
+
 func TestRules(t *testing.T) {
 	relay := strings.NewReplacer(`"is_relay":false`, `"is_relay":true`, `"is_vpn":true`, `"is_vpn":false`).Replace(paid)
 	bot := strings.Replace(paid, `"bot":{}`, `"bot":{"provider":"google","verified":true}`, 1)
@@ -274,18 +312,22 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 			t.Errorf("%s kept a forged header", from)
 		}
 	}
-	at := func(target string) {
+	at := func(target, from string) {
 		req := httptest.NewRequest(http.MethodGet, target, nil)
-		req.RemoteAddr = "185.65.134.1:1"
+		req.RemoteAddr = from
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 	}
-	at("/health/live")
+	at("/health/live", "185.65.134.1:1")
 	if a.count() != 0 {
 		t.Errorf("%d lookups", a.count())
 	}
-	for i, target := range []string{"/health/../admin", "/health/..%2Fadmin", "/health/%2e%2e/admin", `/health/..%5Cadmin`, "/healt"} {
-		handler, _ = build(t, withAPI(a, func(c *Config) { c.AllowPaths = []string{"/health"} }))
-		if at(target); a.count() != i+1 {
+	evasions := []string{
+		"/health/../admin", "/health/..%2Fadmin", "/health/%2e%2e/admin", `/health/..%5Cadmin`, "/health/..;/admin",
+		"/health/..;x=1/admin", "/healt",
+	}
+	for i, target := range evasions {
+		at(target, "185.65.134."+strconv.Itoa(i+1)+":1")
+		if a.count() != i+1 {
 			t.Errorf("%s was not looked up", target)
 		}
 	}
@@ -299,6 +341,25 @@ func TestAForgedHeaderInAnySpelling(t *testing.T) {
 	handler.ServeHTTP(httptest.NewRecorder(), req)
 	if len(behind.got.Header) != 1 {
 		t.Errorf("the site got %v", behind.got.Header)
+	}
+}
+
+func TestAVisitorCannotNameOurHeadersInConnection(t *testing.T) {
+	handler, behind := build(t, withAPI(newAPI(t, paid), nil))
+	cases := map[string]string{
+		"X-InternetData-VPN, x_internetdata_matched": "",
+		"Upgrade, X-InternetData-VPN":                "Upgrade",
+		"keep-alive,X-InternetData-VPN ,  Upgrade":   "keep-alive, Upgrade",
+		"keep-alive, Upgrade":                        "keep-alive, Upgrade",
+	}
+	for sent, want := range cases {
+		visit(handler, "185.65.134.1:1", map[string]string{"Connection": sent})
+		if got := behind.got.Header.Get("Connection"); got != want {
+			t.Errorf("Connection %q became %q, want %q", sent, got, want)
+		}
+		if behind.got.Header.Get("X-InternetData-VPN") != "1" {
+			t.Errorf("Connection %q lost the visitor's own header", sent)
+		}
 	}
 }
 
@@ -325,6 +386,9 @@ func TestTheVisitorBehindProxies(t *testing.T) {
 		{"10.0.0.1:1", "1.1.1.1, 8.8.8.8, 173.245.48.9, 10.0.0.2", "8.8.8.8"},
 		{"10.0.0.1:1", "10.0.0.3, 10.0.0.2", "10.0.0.3"},
 		{"10.0.0.1:1", "8.8.8.8, unknown", "10.0.0.1"},
+		{"10.0.0.1:1", "8.8.8.8:50122", "8.8.8.8"},
+		{"10.0.0.1:1", "[2a03:1b20::1]:443", "2a03:1b20::1"},
+		{"10.0.0.1:1", "[2a03:1b20::1]", "2a03:1b20::1"},
 		{"[2001:db8:ff::1]:1", "2a03:1b20::1", "2a03:1b20::1"},
 		{"[::ffff:10.0.0.1]:1", "8.8.8.8", "8.8.8.8"},
 		{"[fe80::1%eth0]:1", "8.8.8.8", "fe80::1"},
@@ -386,26 +450,29 @@ func TestDatabases(t *testing.T) {
 	}
 }
 
+// put copies a test database into a folder as a downloader would: whole, then moved into place.
+func put(t *testing.T, folder, name, as string, at time.Time) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(folder, as)
+	if err := os.WriteFile(path+".tmp", raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path+".tmp", at, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".tmp", path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDatabasesFollowTheFolder(t *testing.T) {
 	folder := t.TempDir()
-	put := func(name, as string, at time.Time) {
-		raw, err := os.ReadFile(filepath.Join("testdata", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := filepath.Join(folder, as)
-		if err := os.WriteFile(path+".tmp", raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(path+".tmp", at, at); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Rename(path+".tmp", path); err != nil {
-			t.Fatal(err)
-		}
-	}
 	now := time.Now()
-	put("tor_ip_v1.mmdb", "anonymity.mmdb", now)
+	put(t, folder, "tor_ip_v1.mmdb", "tor.mmdb", now)
 	d, err := openDatabases(folder, 10, newLogger("test"))
 	if err != nil {
 		t.Fatal(err)
@@ -415,44 +482,92 @@ func TestDatabasesFollowTheFolder(t *testing.T) {
 		d.checked = time.Time{}
 		d.answers = newCache(10, answerTTL)
 		found, err := d.lookup("185.65.134.1")
-		if err != nil {
-			t.Fatal(err)
-		}
 		text, _ := json.Marshal(found.flags)
+		if err != nil {
+			return string(text) + " " + errorKind(err) + " " + d.lost
+		}
 		return string(text)
 	}
-	if got := flags(); got != `{"tor":false}` {
-		t.Errorf("Tor IP alone: %s", got)
+	check := func(what, want string) {
+		if got := flags(); got != want {
+			t.Errorf("%s: %s, want %s", what, got, want)
+		}
 	}
-	put("vpn_ip_v1.mmdb", "anonymity.mmdb", now.Add(time.Second))
-	put("hosting_ip_v1.mmdb", "hosting.mmdb", now)
-	if got := flags(); got != `{"hosting":true,"vpn":true}` {
-		t.Errorf("one file replaced and one added: %s", got)
-	}
+	check("Tor IP alone", `{"tor":false}`)
+	put(t, folder, "vpn_ip_v1.mmdb", "vpn.mmdb", now)
+	put(t, folder, "hosting_ip_v1.mmdb", "hosting.mmdb", now)
+	check("two files added", `{"hosting":true,"tor":false,"vpn":true}`)
+	put(t, folder, "smtp_ip_v1.mmdb", "tor.mmdb", now.Add(time.Second))
+	check("a file replaced by another database", `{"hosting":true,"smtp":false,"vpn":true} database tor_ip`)
+	put(t, folder, "tor_ip_v1.mmdb", "tor-of-tomorrow.mmdb", now)
+	check("a database back under another name", `{"hosting":true,"smtp":false,"tor":false,"vpn":true}`)
 	if err := os.WriteFile(filepath.Join(folder, "new"), []byte("cut short"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(filepath.Join(folder, "new"), filepath.Join(folder, "anonymity.mmdb")); err != nil {
+	if err := os.Rename(filepath.Join(folder, "new"), filepath.Join(folder, "vpn.mmdb")); err != nil {
 		t.Fatal(err)
 	}
-	if got := flags(); got != `{"hosting":true,"vpn":true}` {
-		t.Errorf("a file that can't be read, in the place of one that can: %s", got)
-	}
+	check("a file that can't be read, in the place of one that can", `{"hosting":true,"smtp":false,"tor":false,"vpn":true}`)
 	if err := os.WriteFile(filepath.Join(folder, "hosting.mmdb"), []byte("cut short"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := flags(); got != `{"vpn":true}` {
-		t.Errorf("a file being written over: %s", got)
-	}
-	put("hosting_ip_v1.mmdb", "hosting.mmdb", now.Add(time.Second))
-	if got := flags(); got != `{"hosting":true,"vpn":true}` {
-		t.Errorf("the same file, whole again: %s", got)
-	}
+	check("a file being written over", `{"smtp":false,"tor":false,"vpn":true} database hosting_ip`)
+	put(t, folder, "hosting_ip_v1.mmdb", "hosting.mmdb", now.Add(time.Second))
+	check("the same file, whole again", `{"hosting":true,"smtp":false,"tor":false,"vpn":true}`)
 	if err := os.Remove(filepath.Join(folder, "hosting.mmdb")); err != nil {
 		t.Fatal(err)
 	}
-	if got := flags(); got != `{"vpn":true}` {
-		t.Errorf("a file taken away: %s", got)
+	check("a file taken away", `{"smtp":false,"tor":false,"vpn":true} database hosting_ip`)
+}
+
+func TestADatabaseThatIsLost(t *testing.T) {
+	folder := t.TempDir()
+	put(t, folder, "tor_ip_v1.mmdb", "tor.mmdb", time.Now())
+	put(t, folder, "ip_country_v1.mmdb", "country.mmdb", time.Now())
+	open, behind := build(t, func(c *Config) { c.Databases, c.Block, c.BlockCountries = folder, []string{"tor"}, []string{"SE"} })
+	closed, _ := build(t, func(c *Config) { c.Databases, c.Block, c.FailClosed = folder, []string{"tor"}, true })
+	if rw := visit(closed, "8.8.8.8:1", nil); rw.Code != http.StatusOK {
+		t.Errorf("with both there, failClosed answered %d", rw.Code)
+	}
+	if err := os.Remove(filepath.Join(folder, "tor.mmdb")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(checkEvery + 100*time.Millisecond)
+	if rw := visit(closed, "185.65.134.1:1", nil); rw.Code != http.StatusForbidden {
+		t.Errorf("without Tor IP, failClosed answered %d", rw.Code)
+	}
+	if rw := visit(open, "185.65.134.1:1", nil); rw.Code != http.StatusOK {
+		t.Errorf("without Tor IP, a visitor from NL got %d", rw.Code)
+	}
+	if country, failure := behind.got.Header.Get("X-InternetData-Country"), behind.got.Header.Get("X-InternetData-Error"); country != "NL" || failure != "database" {
+		t.Errorf("without Tor IP, the country is %q and the error %q", country, failure)
+	}
+	if rw := visit(open, "171.25.193.25:1", nil); rw.Code != http.StatusForbidden {
+		t.Errorf("the country rule answered %d", rw.Code)
+	}
+}
+
+func TestTwoFilesThatAnswerTheSame(t *testing.T) {
+	folder := t.TempDir()
+	put(t, folder, "ip_asn_v1.mmdb", "a.mmdb", time.Now())
+	put(t, folder, "ip_country_v1.mmdb", "b.mmdb", time.Now())
+	put(t, folder, "ip_geolocation_v1.mmdb", "c.mmdb", time.Now())
+	d, err := openDatabases(folder, 10, newLogger("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The second holds none of the first's networks, as a sample beside the whole database wouldn't.
+	empty := &databaseFile{path: "z", db: d.files[filepath.Join(folder, "c.mmdb")].db, base: "ip_asn"}
+	found := &record{flags: map[string]bool{}}
+	for _, file := range append(d.open, empty) {
+		fields, err := file.db.lookup(parseIP("8.8.8.8"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		file.apply(fields, found)
+	}
+	if found.asn != 15169 || found.country != "US" {
+		t.Errorf("AS%d in %q", found.asn, found.country)
 	}
 }
 
@@ -505,6 +620,22 @@ func TestALookupThatPanicsLeavesNoOneWaiting(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("the one that waited still waits")
+	}
+}
+
+func TestEveryRouterSharesOneCache(t *testing.T) {
+	a := newAPI(t, paid)
+	for _, change := range []func(*Config){nil, func(c *Config) { c.Block = []string{"tor"} }, func(c *Config) { c.Action = "log" }} {
+		handler, _ := build(t, withAPI(a, change))
+		visit(handler, "185.65.134.1:1", nil)
+	}
+	if a.count() != 1 {
+		t.Errorf("three middlewares of one key asked %d times", a.count())
+	}
+	handler, _ := build(t, withAPI(a, func(c *Config) { c.CacheTTL = 60 }))
+	visit(handler, "185.65.134.1:1", nil)
+	if a.count() != 2 {
+		t.Errorf("one of other settings shares their answers")
 	}
 }
 

@@ -40,6 +40,14 @@ assert.equal((await site('api.test', '2606:4700::1111'))['as-name'], 'Cloudflare
 assert.deepEqual(await site('api.test', '45.33.32.1'), { error: 'server_error' });
 assert.deepEqual(await site('api.test', '10.9.8.7', { 'x-internetdata-country': 'US' }), {});
 
+// The proxy drops what Connection names on the way to the site, so a visitor must not get to name these.
+assert.equal((await site('api.test', '185.65.134.1', { connection: 'close, X-InternetData-VPN' })).vpn, '1');
+// An address of this run's own, through two routers.
+const own = `45.32.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
+await site('api.test', own);
+await site('api-too.test', own);
+assert.equal((await (await fetch('http://stand-in:9001/asked')).json())[own], 1);
+
 assert.deepEqual(await visit('refuse.test', '185.65.134.1'), { status: 403, body: '{"error":"access denied"}' });
 const page = await visit('refuse.test', '8.8.8.8', { accept: 'text/html' });
 assert.deepEqual([page.status, page.body.includes('from the network you&#39;re on')], [403, true]);

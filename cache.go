@@ -73,7 +73,7 @@ func (c *cache) put(key string, e *entry) {
 	}
 }
 
-// onceEach lets a message through the first time, and again each interval where it has one.
+// onceEach lets a message through once each interval.
 type onceEach struct {
 	mu       sync.Mutex
 	interval time.Duration
@@ -88,7 +88,7 @@ func (o *onceEach) first(message string) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	last, seen := o.seen[message]
-	if seen && (o.interval == 0 || time.Since(last) < o.interval) {
+	if seen && time.Since(last) < o.interval {
 		return false
 	}
 	o.seen[message] = time.Now()

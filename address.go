@@ -21,7 +21,7 @@ func visitor(req *http.Request, proxies []*net.IPNet) net.IP {
 	// A repeated header is one list, each line after the one before it.
 	hops := strings.Split(strings.Join(req.Header.Values("X-Forwarded-For"), ","), ",")
 	for i := len(hops) - 1; i >= 0; i-- {
-		hop := parseIP(strings.TrimSpace(hops[i]))
+		hop := parseHop(strings.TrimSpace(hops[i]))
 		if hop == nil {
 			return ip
 		}
@@ -43,6 +43,18 @@ func parseIP(text string) net.IP {
 		return four
 	}
 	return ip
+}
+
+// parseHop reads an address of X-Forwarded-For, which some proxies write with its port: Azure's Application Gateway does.
+func parseHop(text string) net.IP {
+	if ip := parseIP(strings.Trim(text, "[]")); ip != nil {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(text)
+	if err != nil {
+		return nil
+	}
+	return parseIP(host)
 }
 
 func parseRanges(setting string, entries []string) ([]*net.IPNet, error) {

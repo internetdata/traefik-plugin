@@ -10,8 +10,14 @@ const known = {
 };
 const none = Object.fromEntries(flags.map((flag) => [`is_${flag}`, false]));
 
+const asked = {};
 createServer((req, res) => {
     const ip = decodeURIComponent(req.url.slice(1));
+    if (ip === 'asked') {
+        res.end(JSON.stringify(asked));
+        return;
+    }
+    asked[ip] = (asked[ip] ?? 0) + 1;
     const found = known[ip];
     const allowed = req.headers.authorization === 'Bearer test-key' && /^internetdata-traefik\//.test(req.headers['user-agent']);
     res.writeHead(!allowed ? 401 : (found ? 200 : 500), { 'content-type': 'application/json' });

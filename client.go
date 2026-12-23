@@ -116,8 +116,10 @@ func readAnswer(body []byte) (*record, error) {
 	}
 	r := &record{
 		flags:       map[string]bool{},
+		hasCountry:  true,
 		country:     a.Location.Country,
 		city:        a.Location.City,
+		hasASN:      true,
 		asn:         a.ASN.ASN,
 		asName:      a.ASN.Name,
 		networkType: a.ASN.Type,
