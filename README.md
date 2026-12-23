@@ -176,7 +176,7 @@ Run it again on a schedule. A new file is in use within a minute of its `mv`, wi
 
 An address is looked up once and its answer kept: an hour from the API, a minute from the databases. Every router whose middleware has the same key and lookup settings shares those answers, and they outlast a change of Traefik's dynamic configuration. Private addresses are never looked up.
 
-If the API doesn't answer within `timeoutMs`, or your quota is used up, the visitor goes through with the reason in `X-InternetData-Error`, unless `failClosed` is `true`.
+If the API doesn't answer within `timeoutMs`, or your quota is used up, the visitor goes through with the reason in `X-InternetData-Error`, unless `failClosed` is `true`. After three failures in a row, lookups rest for half a minute, so an outage holds up a few visitors and not all of them.
 
 Traefik interprets its plugins rather than compiling them, so looking a new visitor up in ten databases takes two to three milliseconds. A visitor it already knows costs a fraction of one.
 

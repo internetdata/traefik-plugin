@@ -6,11 +6,18 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
-// maxAnswer is far past any answer's size.
-const maxAnswer = 4 << 20
+const (
+	// maxAnswer is far past any answer's size.
+	maxAnswer = 4 << 20
+	// After restAfter lookups in a row that found no API to answer, whoever they were for, they stop for restFor, so an
+	// outage holds up a few visitors and not every one.
+	restAfter = 3
+	restFor   = 30 * time.Second
+)
 
 // client looks addresses up with the InternetData API, one request at a time for each address.
 type client struct {
@@ -18,6 +25,11 @@ type client struct {
 	base    string
 	http    *http.Client
 	answers *cache
+
+	mu       sync.Mutex
+	failures int
+	until    time.Time
+	last     error
 }
 
 func newClient(key, base string, timeout, ttl time.Duration, size int) *client {
@@ -31,8 +43,41 @@ func newClient(key, base string, timeout, ttl time.Duration, size int) *client {
 
 func (c *client) lookup(ip string) (*record, error) {
 	return c.answers.get(ip, func() (*record, error) {
-		return c.ask(ip)
+		if err := c.resting(); err != nil {
+			return nil, err
+		}
+		found, err := c.ask(ip)
+		c.count(err)
+		return found, err
 	})
+}
+
+// resting is the last failure while lookups rest, and nil while they don't.
+func (c *client) resting() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Now().Before(c.until) {
+		return c.last
+	}
+	return nil
+}
+
+func (c *client) count(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	kind := ""
+	if err != nil {
+		kind = errorKind(err)
+	}
+	if kind != "network" && kind != "server_error" {
+		c.failures = 0
+		return
+	}
+	c.failures++
+	c.last = err
+	if c.failures >= restAfter {
+		c.until = time.Now().Add(restFor)
+	}
 }
 
 func (c *client) ask(ip string) (*record, error) {

@@ -301,6 +301,43 @@ func TestALookupThatFails(t *testing.T) {
 	}
 }
 
+func TestLookupsRestInAnOutage(t *testing.T) {
+	a := newAPI(t, paid)
+	c := newClient("k", a.URL, time.Second, time.Hour, 100)
+	ask := func(ip, want string) {
+		t.Helper()
+		got := ""
+		if _, err := c.lookup(ip); err != nil {
+			got = errorKind(err)
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", ip, got, want)
+		}
+	}
+	a.status = 500
+	ask("45.33.32.1", "server_error")
+	ask("45.33.32.2", "server_error")
+	a.status = 200
+	ask("45.33.32.3", "")
+	a.status = 500
+	for _, ip := range []string{"45.33.32.4", "45.33.32.5", "45.33.32.6", "45.33.32.7", "45.33.32.8"} {
+		ask(ip, "server_error")
+	}
+	if a.count() != 6 {
+		t.Errorf("asked %d times, want 6: three failures in a row, and then none", a.count())
+	}
+	a.status = 200
+	c.until = time.Now()
+	ask("45.33.32.9", "")
+	a.status = 401
+	for _, ip := range []string{"45.33.33.1", "45.33.33.2", "45.33.33.3", "45.33.33.4"} {
+		ask(ip, "unauthorized")
+	}
+	if a.count() != 11 {
+		t.Errorf("asked %d times, want 11: a key the API refuses is no outage", a.count())
+	}
+}
+
 func TestWhoIsNotLookedUp(t *testing.T) {
 	a := newAPI(t, paid)
 	handler, behind := build(t, withAPI(a, func(c *Config) {
