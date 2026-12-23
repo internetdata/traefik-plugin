@@ -142,8 +142,8 @@ func newSource(config *Config, logger *logger) (source, error) {
 	})
 }
 
-// sources is what middlewares of the same settings share, their answers above all. Traefik makes one middleware for each
-// router that names it, and all of them again whenever its configuration changes.
+// sources is what middlewares of the same settings share, their answers above all. Traefik makes one middleware for
+// each router that names it, and all of them again whenever its configuration changes.
 var sources = &shared{made: map[string]source{}}
 
 // maxShared is far past the settings one Traefik has at a time, for one whose configuration never settles.

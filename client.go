@@ -149,7 +149,7 @@ type answer struct {
 	VPN struct {
 		Provider string `json:"provider"`
 	} `json:"vpn"`
-	Bot struct {
+	Bot *struct {
 		Verified bool `json:"verified"`
 	} `json:"bot"`
 }
@@ -169,7 +169,8 @@ func readAnswer(body []byte) (*record, error) {
 		asName:      a.ASN.Name,
 		networkType: a.ASN.Type,
 		vpnProvider: a.VPN.Provider,
-		verifiedBot: a.Bot.Verified,
+		verifiedBot: a.Bot != nil && a.Bot.Verified,
+		hasBots:     a.Bot != nil,
 	}
 	for signal, flag := range map[string]*bool{
 		"vpn": a.IsVPN, "tor": a.IsTor, "pubproxy": a.IsPubproxy, "resproxy": a.IsResproxy, "mobproxy": a.IsMobproxy,

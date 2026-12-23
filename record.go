@@ -24,8 +24,10 @@ type record struct {
 	companyDomain string
 	companyType   string
 	vpnProvider   string
-	// verifiedBot is whether a bot's operator vouches for the address, as Google does for Googlebot's.
+	// verifiedBot is whether a bot's operator vouches for the address, as Google does for Googlebot's, and hasBots
+	// whether the answer says so at all.
 	verifiedBot bool
+	hasBots     bool
 }
 
 // proxySignals are the proxies the X-InternetData-Proxy header answers for together.
@@ -33,8 +35,8 @@ var proxySignals = []string{"pubproxy", "resproxy", "mobproxy", "dcproxy", "ispp
 
 // dropRecord takes away every X-InternetData header a visitor sent, spelled with underscores or dots too, which some
 // servers read as dashes. That is what lets the service behind Traefik trust the ones it gets. One named in Connection
-// goes too: a proxy drops the headers named there on the way to the service, so on Traefik 2.11.0 and 3.0.0 a visitor on a
-// VPN could have had its mark taken off. Later releases clean Connection themselves.
+// goes too: a proxy drops the headers named there on the way to the service, so on Traefik 2.11.0 and 3.0.0 a visitor
+// on a VPN could have had its mark taken off. Later releases clean Connection themselves.
 func dropRecord(headers http.Header) {
 	for name := range headers {
 		if isRecord(name) {

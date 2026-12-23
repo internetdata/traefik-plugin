@@ -65,7 +65,8 @@ func readCountries(setting string, entries []string, into map[string]bool) error
 			if code == "UK" {
 				hint = ": Britain's is GB"
 			}
-			return errors.New(`internetdata: ` + setting + ` names "` + entry + `", which is not a two-letter country code` + hint)
+			return errors.New(`internetdata: ` + setting + ` names "` + entry + `", which is not a two-letter country code` +
+				hint)
 		}
 		into[code] = true
 	}
@@ -103,7 +104,8 @@ func (r *rules) judge(found *record) []string {
 
 const neverAnswered = "your plan or your databases don't answer, so it never matches"
 
-// warn names the rules on what no answer has, since nothing else shows that they never match.
+// warn names the rules on what no answer has, since nothing else shows that they never match, and those that can catch
+// a search engine where no answer says who is one.
 func (r *rules) warn(found *record, logger *logger) {
 	for _, signal := range r.block {
 		if _, known := found.flags[signal]; !known {
@@ -121,6 +123,10 @@ func (r *rules) warn(found *record, logger *logger) {
 	}
 	if len(r.blockCompanies) > 0 && !found.hasCompany {
 		logger.warn("blockCompanies is a rule on the company, which " + neverAnswered)
+	}
+	if !found.hasBots && (contains(r.block, "hosting") || len(r.allowCountries) > 0) {
+		logger.warn("nothing says which crawlers are genuine, in your plan or your databases, so block's hosting and " +
+			"allowCountries can refuse a search engine: name its ranges in allowIps")
 	}
 }
 

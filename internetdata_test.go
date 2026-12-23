@@ -208,7 +208,7 @@ func TestARuleThatCanNeverMatchIsNamedOnce(t *testing.T) {
 		}
 	}
 	sort.Strings(said)
-	if got := strings.Join(said, " "); got != "allowCountries block blockAsns blockCompanies" {
+	if got := strings.Join(said, " "); got != "allowCountries block blockAsns blockCompanies nothing" {
 		t.Errorf("the log names %s", got)
 	}
 }

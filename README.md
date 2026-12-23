@@ -133,17 +133,17 @@ A setting that's wrong stops Traefik from using the middleware, and its log name
 | `tor` | Any Tor node | a free key | Tor IP |
 | `relay` | iCloud Private Relay and company web gateways, mostly ordinary people | a free key | Relay IP |
 | `vpn` | Commercial and self-hosted VPN servers | a paid plan | VPN IP |
-| `pubproxy` | Open proxies anyone can connect through | a paid plan | Public Proxy IP |
-| `resproxy` | Home connections rented out as proxies | a paid plan | Residential Proxy IP |
-| `mobproxy` | Phone connections rented out as proxies | a paid plan | Mobile Proxy IP |
-| `dcproxy` | Proxies running in datacenters | a paid plan | Datacenter Proxy IP |
-| `ispproxy` | Datacenter proxies on an internet provider's address space | a paid plan | ISP Proxy IP |
+| `pubproxy` | Open proxies anyone can connect through | a paid plan that includes it | Public Proxy IP |
+| `resproxy` | Home connections rented out as proxies | a paid plan that includes it | Residential Proxy IP |
+| `mobproxy` | Phone connections rented out as proxies | a paid plan that includes it | Mobile Proxy IP |
+| `dcproxy` | Proxies running in datacenters | a paid plan that includes it | Datacenter Proxy IP |
+| `ispproxy` | Datacenter proxies on an internet provider's address space | a paid plan that includes it | ISP Proxy IP |
 | `hosting` | Servers at hosting and cloud providers | a paid plan | Hosting IP |
-| `smtp` | Addresses that run a mail server | a paid plan | SMTP IP |
+| `smtp` | Addresses that run a mail server | a paid plan that includes it | SMTP IP |
 
-Country and network rules work on a free key, and company rules need [a paid plan](https://internetdata.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=traefik-plugin), at the volume you need. A rule on something your plan or your databases don't answer never matches, and the plugin logs that once.
+Country and network rules work on a free key, and company rules on a paid plan that includes the company, at the volume you need. The [pricing page](https://internetdata.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=traefik-plugin) says which plan answers what. A rule on something your plan or your databases don't answer never matches, and the plugin logs that once.
 
-On a paid plan, a crawler whose operator vouches for its address, such as Googlebot, is never refused. A privacy relay is judged as a relay alone, even where it runs on a hosting network.
+A crawler whose operator vouches for its address, such as Googlebot, is never refused, where your plan answers `bot` or the folder holds Bot IP. Without that, let the ranges your search engines publish through with `allowIps` before you act on `hosting` or let in only some countries. The log reminds you once. A privacy relay is judged as a relay alone, even where it runs on a hosting network.
 
 ## From the databases
 

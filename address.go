@@ -45,7 +45,8 @@ func parseIP(text string) net.IP {
 	return ip
 }
 
-// parseHop reads an address of X-Forwarded-For, which some proxies write with its port: Azure's Application Gateway does.
+// parseHop reads an address of X-Forwarded-For, which some proxies write with its port: Azure's Application Gateway
+// does.
 func parseHop(text string) net.IP {
 	if ip := parseIP(strings.Trim(text, "[]")); ip != nil {
 		return ip
@@ -89,8 +90,8 @@ func inRanges(ip net.IP, ranges []*net.IPNet) bool {
 	return false
 }
 
-// sharedAddresses is a carrier's own side of its NAT, 100.64.0.0/10 (RFC 6598), which net.IP.IsPrivate leaves out. It is
-// written out because Yaegi panics where a function uses a package's variable that ParseCIDR set along with others.
+// sharedAddresses is a carrier's own side of its NAT, 100.64.0.0/10 (RFC 6598), which net.IP.IsPrivate leaves out. It
+// is written out because Yaegi panics where a function uses a package's variable that ParseCIDR set along with others.
 var sharedAddresses = &net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
 
 func isPublic(ip net.IP) bool {

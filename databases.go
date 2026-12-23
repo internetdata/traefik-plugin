@@ -69,8 +69,8 @@ func openDatabases(folder string, size int, logger *logger) (*databases, error) 
 	return d, nil
 }
 
-// lookup is what the files say of an address. A database that was here and can't be read now is an error beside what the
-// others say, since its answer is unknown and not a no.
+// lookup is what the files say of an address. A database that was here and can't be read now is an error beside what
+// the others say, since its answer is unknown and not a no.
 func (d *databases) lookup(ip string) (*record, error) {
 	return d.answers.get(ip, func() (*record, error) {
 		address := parseIP(ip)
@@ -131,6 +131,7 @@ func (f *databaseFile) apply(fields map[string]string, r *record) {
 		// An address a proxy only listens on isn't where its users' requests come from.
 		r.flags["pubproxy"] = r.flags["pubproxy"] || fields["exit"] == "true"
 	case "bot_ip":
+		r.hasBots = true
 		r.verifiedBot = r.verifiedBot || fields["verified_by"] != ""
 	}
 }
