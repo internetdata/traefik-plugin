@@ -49,7 +49,7 @@ run() {
         --providers.file.filename=/dynamic.yml --entryPoints.web.address=:80 \
         --entryPoints.web.forwardedHeaders.trustedIPs="$subnet" --log.level=INFO "${runtime[@]}" > /dev/null
     docker run --rm --network "$network" -v "$here/scripts/visit.mjs:/visit.mjs:ro" "$node" node /visit.mjs "http://$host" || return 1
-    docker logs "$network-$host" 2>&1 | grep -q 'block names \\*"proxies' || { echo "never said which setting is wrong"; return 1; }
+    grep -q 'block names \\*"proxies' <<< "$(docker logs "$network-$host" 2>&1)" || { echo "never said which setting is wrong"; return 1; }
 }
 
 docker run --rm --detach --network "$network" --network-alias stand-in -v "$here/scripts/stand-in.mjs:/stand-in.mjs:ro" \
