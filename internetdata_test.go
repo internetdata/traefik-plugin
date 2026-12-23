@@ -215,6 +215,7 @@ func TestARuleThatCanNeverMatchIsNamedOnce(t *testing.T) {
 
 func TestRules(t *testing.T) {
 	relay := strings.NewReplacer(`"is_relay":false`, `"is_relay":true`, `"is_vpn":true`, `"is_vpn":false`).Replace(paid)
+	pooled := strings.NewReplacer(`"is_resproxy":false`, `"is_resproxy":true`, `"is_pubproxy":false`, `"is_pubproxy":true`).Replace(relay)
 	bot := strings.Replace(paid, `"bot":{}`, `"bot":{"provider":"google","verified":true}`, 1)
 	nowhere := strings.Replace(paid, `"country":"NL"`, `"country":""`, 1)
 	cases := []struct {
@@ -228,6 +229,8 @@ func TestRules(t *testing.T) {
 		}},
 		{"a relay on a hosting network", relay, "", func(c *Config) { c.Block = []string{"hosting"} }},
 		{"a relay", relay, "relay", func(c *Config) { c.Block = []string{"hosting", "relay"} }},
+		{"a relay in a proxy pool", pooled, "", func(c *Config) { c.Block = []string{"resproxy", "pubproxy", "hosting"} }},
+		{"a relay in a proxy pool, named", pooled, "relay", func(c *Config) { c.Block = []string{"resproxy", "relay"} }},
 		{"a country off the list", paid, "country", func(c *Config) { c.AllowCountries = []string{"US"} }},
 		{"a country on the list", paid, "", func(c *Config) { c.AllowCountries = []string{"US", "NL"} }},
 		{"an unknown country", nowhere, "", func(c *Config) { c.AllowCountries = []string{"US"} }},

@@ -73,6 +73,10 @@ func readCountries(setting string, entries []string, into map[string]bool) error
 	return nil
 }
 
+// Many of iCloud Private Relay's own addresses are on hosting networks or seen in proxy pools too, so neither counts
+// against one: the relay signal alone says what becomes of its people.
+var notForRelays = []string{"hosting", "pubproxy", "resproxy", "mobproxy", "dcproxy", "ispproxy"}
+
 // judge names what a visitor matches: a signal block names, or country, asn or company. A rule on something the answer
 // doesn't have never matches. A bot whose operator vouches for its address is never refused for where it comes from:
 // search engines crawl from hosting networks, and from one country.
@@ -82,8 +86,7 @@ func (r *rules) judge(found *record) []string {
 	}
 	var matched []string
 	for _, signal := range r.block {
-		// iCloud Private Relay and company gateways run on hosting networks, so a relay is judged as a relay alone.
-		if found.flags[signal] && !(signal == "hosting" && found.flags["relay"]) {
+		if found.flags[signal] && !(found.flags["relay"] && contains(notForRelays, signal)) {
 			matched = append(matched, signal)
 		}
 	}
