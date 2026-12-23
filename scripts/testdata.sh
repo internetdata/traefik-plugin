@@ -55,10 +55,6 @@ build 24 dcproxy_ip_30d_v1 <<'CSV'
 network,provider,hits
 45.33.32.158/32,example,3
 CSV
-build 24 smtp_ip_v1 <<'CSV'
-network,confidence,last_seen
-45.33.32.158/32,high,2026-12-23
-CSV
 build 24 bot_ip_v1 <<'CSV'
 network,provider,verified_by
 66.249.66.0/27,google,ip_list

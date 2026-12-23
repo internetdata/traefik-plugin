@@ -47,7 +47,6 @@ type databaseFile struct {
 var presence = map[string]string{
 	"vpn_ip": "vpn", "vpn_ip_extended": "vpn", "tor_ip": "tor", "relay_ip": "relay", "hosting_ip": "hosting",
 	"dcproxy_ip": "dcproxy", "resproxy_ip": "resproxy", "mobproxy_ip": "mobproxy", "ispproxy_ip": "ispproxy",
-	"smtp_ip": "smtp",
 }
 
 // read is every database the plugin reads something else from.

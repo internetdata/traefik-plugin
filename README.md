@@ -139,7 +139,7 @@ A setting that's wrong stops Traefik from using the middleware, and its log name
 | `dcproxy` | Proxies running in datacenters | a paid plan that includes it | Datacenter Proxy IP |
 | `ispproxy` | Datacenter proxies on an internet provider's address space | a paid plan that includes it | ISP Proxy IP |
 | `hosting` | Servers at hosting and cloud providers | a paid plan | Hosting IP |
-| `smtp` | Addresses that run a mail server | a paid plan that includes it | SMTP IP |
+| `smtp` | Addresses that run a mail server | a paid plan that includes it | - |
 
 Country and network rules work on a free key, and company rules on a paid plan that includes the company, at the volume you need. The [pricing page](https://internetdata.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=traefik-plugin) says which plan answers what. A rule on something your plan or your databases don't answer never matches, and the plugin logs that once.
 

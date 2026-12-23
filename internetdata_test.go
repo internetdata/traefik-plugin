@@ -450,7 +450,7 @@ func TestTheVisitorBehindProxies(t *testing.T) {
 }
 
 func TestDatabases(t *testing.T) {
-	handler, behind := build(t, func(c *Config) { c.Databases, c.Block, c.Action = "testdata", []string{"smtp"}, "log" })
+	handler, behind := build(t, func(c *Config) { c.Databases, c.Block, c.Action = "testdata", []string{"dcproxy"}, "log" })
 	cases := map[string]map[string]string{
 		"185.65.134.1:1": {
 			"Country": "NL", "City": "Amsterdam", "ASN": "39351", "AS-Name": "31173 Services AB", "Network-Type": "hosting",
@@ -462,7 +462,7 @@ func TestDatabases(t *testing.T) {
 		"172.225.46.65:1":     {"Relay": "1", "Hosting": "1", "Country": ""},
 		"45.33.32.156:1":      {"Proxy": "1"},
 		"45.33.32.157:1":      {"Proxy": "0", "Matched": ""},
-		"45.33.32.158:1":      {"Proxy": "1", "Matched": "smtp"},
+		"45.33.32.158:1":      {"Proxy": "1", "Matched": "dcproxy"},
 		"[2a03:1b20::1]:1":    {"Country": "SE", "ASN": "39351", "VPN": "0"},
 		"[2606:4700::1111]:1": {"Country": "", "ASN": "", "VPN": "0", "Tor": "0"},
 		"[::ffff:8.8.8.8]:1":  {"Country": "US"},
@@ -534,27 +534,27 @@ func TestDatabasesFollowTheFolder(t *testing.T) {
 	put(t, folder, "vpn_ip_v1.mmdb", "vpn.mmdb", now)
 	put(t, folder, "hosting_ip_v1.mmdb", "hosting.mmdb", now)
 	check("two files added", `{"hosting":true,"tor":false,"vpn":true}`)
-	put(t, folder, "smtp_ip_v1.mmdb", "tor.mmdb", now.Add(time.Second))
-	check("a file replaced by another database", `{"hosting":true,"smtp":false,"vpn":true} database tor_ip`)
+	put(t, folder, "dcproxy_ip_30d_v1.mmdb", "tor.mmdb", now.Add(time.Second))
+	check("a file replaced by another database", `{"dcproxy":false,"hosting":true,"vpn":true} database tor_ip`)
 	put(t, folder, "tor_ip_v1.mmdb", "tor-of-tomorrow.mmdb", now)
-	check("a database back under another name", `{"hosting":true,"smtp":false,"tor":false,"vpn":true}`)
+	check("a database back under another name", `{"dcproxy":false,"hosting":true,"tor":false,"vpn":true}`)
 	if err := os.WriteFile(filepath.Join(folder, "new"), []byte("cut short"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(filepath.Join(folder, "new"), filepath.Join(folder, "vpn.mmdb")); err != nil {
 		t.Fatal(err)
 	}
-	check("a file that can't be read, in the place of one that can", `{"hosting":true,"smtp":false,"tor":false,"vpn":true}`)
+	check("a file that can't be read, in the place of one that can", `{"dcproxy":false,"hosting":true,"tor":false,"vpn":true}`)
 	if err := os.WriteFile(filepath.Join(folder, "hosting.mmdb"), []byte("cut short"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	check("a file being written over", `{"smtp":false,"tor":false,"vpn":true} database hosting_ip`)
+	check("a file being written over", `{"dcproxy":false,"tor":false,"vpn":true} database hosting_ip`)
 	put(t, folder, "hosting_ip_v1.mmdb", "hosting.mmdb", now.Add(time.Second))
-	check("the same file, whole again", `{"hosting":true,"smtp":false,"tor":false,"vpn":true}`)
+	check("the same file, whole again", `{"dcproxy":false,"hosting":true,"tor":false,"vpn":true}`)
 	if err := os.Remove(filepath.Join(folder, "hosting.mmdb")); err != nil {
 		t.Fatal(err)
 	}
-	check("a file taken away", `{"smtp":false,"tor":false,"vpn":true} database hosting_ip`)
+	check("a file taken away", `{"dcproxy":false,"tor":false,"vpn":true} database hosting_ip`)
 }
 
 func TestADatabaseThatIsLost(t *testing.T) {
