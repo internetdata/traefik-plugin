@@ -1,0 +1,17 @@
+displayName: InternetData
+type: middleware
+import: github.com/internetdata/traefik-plugin
+basePkg: internetdata
+iconPath: .assets/icon.png
+
+summary: Tell the service behind Traefik who each visitor is, with their country, network, company, and whether they come through a VPN, a proxy or Tor, and refuse them by any of it. By the InternetData API, or from its MMDB databases on your own disk.
+
+# The catalog runs the plugin on this, with no key of its own: it looks no one up, since its visitors are private addresses.
+testData:
+  apiKey: YOUR_API_KEY
+  block:
+    - tor
+  blockCountries:
+    - CU
+    - IR
+    - KP
