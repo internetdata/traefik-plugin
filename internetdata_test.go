@@ -452,6 +452,21 @@ func TestTheVisitorBehindProxies(t *testing.T) {
 	}
 }
 
+func TestWarnsWhereNoAnswerNamesRelays(t *testing.T) {
+	proxies := &rules{block: []string{"resproxy"}}
+	proxies.warn(&record{flags: map[string]bool{"resproxy": true}}, newLogger("no relays"))
+	if warned.first("no relays " + relaysUnknown) {
+		t.Error("never said that a rule on proxies can refuse a relay")
+	}
+	proxies.warn(&record{flags: map[string]bool{"resproxy": true, "relay": false}}, newLogger("relays"))
+	(&rules{block: []string{"tor"}}).warn(&record{flags: map[string]bool{"tor": true}}, newLogger("tor alone"))
+	for _, name := range []string{"relays", "tor alone"} {
+		if !warned.first(name + " " + relaysUnknown) {
+			t.Errorf("%s: warned for no reason", name)
+		}
+	}
+}
+
 func TestDatabases(t *testing.T) {
 	handler, behind := build(t, func(c *Config) { c.Databases, c.Block, c.Action = "testdata", []string{"dcproxy"}, "log" })
 	cases := map[string]map[string]string{

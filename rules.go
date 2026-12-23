@@ -107,6 +107,9 @@ func (r *rules) judge(found *record) []string {
 
 const neverAnswered = "your plan or your databases don't answer, so it never matches"
 
+const relaysUnknown = "nothing says which addresses are privacy relays, so block's hosting and proxy signals can refuse " +
+	"people on iCloud Private Relay: put the Relay IP file in the folder"
+
 // warn names the rules on what no answer has, since nothing else shows that they never match, and those that can catch
 // a search engine where no answer says who is one.
 func (r *rules) warn(found *record, logger *logger) {
@@ -126,6 +129,14 @@ func (r *rules) warn(found *record, logger *logger) {
 	}
 	if len(r.blockCompanies) > 0 && !found.hasCompany {
 		logger.warn("blockCompanies is a rule on the company, which " + neverAnswered)
+	}
+	if _, known := found.flags["relay"]; !known {
+		for _, signal := range r.block {
+			if contains(notForRelays, signal) {
+				logger.warn(relaysUnknown)
+				break
+			}
+		}
 	}
 	if !found.hasBots && (contains(r.block, "hosting") || len(r.allowCountries) > 0) {
 		logger.warn("nothing says which crawlers are genuine, in your plan or your databases, so block's hosting and " +
