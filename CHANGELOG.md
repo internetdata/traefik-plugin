@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.1 - 2026-12-23
+
+### Fixes
+
+- Never count a privacy relay, such as iCloud Private Relay, as a proxy ([`53546a2`](https://github.com/internetdata/traefik-plugin/commit/53546a238bbb7e043ec5aa26cbd72c2af04e56e3))
+- Say in the log when your databases don't include the one that names relays ([`09400ca`](https://github.com/internetdata/traefik-plugin/commit/09400cae47ff0be01ba577ca1be3b609b788e166))
+
 ## 1.0.0 - 2026-12-23
 
 ### Features
