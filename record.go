@@ -60,10 +60,16 @@ func dropRecord(headers http.Header) {
 }
 
 func isRecord(name string) bool {
-	return strings.HasPrefix(aliases.Replace(strings.ToLower(name)), "x-internetdata")
+	return strings.HasPrefix(strings.Map(dashed, strings.ToLower(name)), "x-internetdata")
 }
 
-var aliases = strings.NewReplacer("_", "-", ".", "-")
+// dashed takes any mark for a dash, since a server may: PHP reads an underscore and a dot as one, and lighttpd every mark.
+func dashed(r rune) rune {
+	if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+		return r
+	}
+	return '-'
+}
 
 // setHeaders sets a header for each thing that is known, and none for the rest.
 func (r *record) setHeaders(headers http.Header, matched []string) {

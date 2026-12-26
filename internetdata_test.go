@@ -377,7 +377,7 @@ func TestAForgedHeaderInAnySpelling(t *testing.T) {
 	handler, behind := build(t, withAPI(newAPI(t, paid), func(c *Config) { c.Forward = false }))
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "185.65.134.1:1"
-	req.Header = http.Header{"X_InternetData_Country": {"US"}, "X.InternetData.Tor": {"0"}, "x-internetdata-vpn": {"0"}, "X-Internetdata-Anything": {"1"}, "Accept": {"*/*"}}
+	req.Header = http.Header{"X_InternetData_Country": {"US"}, "X.InternetData.Tor": {"0"}, "x-internetdata-vpn": {"0"}, "X-Internetdata-Anything": {"1"}, "X~InternetData~Relay": {"0"}, "X!InternetData-Hosting": {"0"}, "Accept": {"*/*"}}
 	handler.ServeHTTP(httptest.NewRecorder(), req)
 	if len(behind.got.Header) != 1 {
 		t.Errorf("the site got %v", behind.got.Header)
@@ -388,6 +388,7 @@ func TestAVisitorCannotNameOurHeadersInConnection(t *testing.T) {
 	handler, behind := build(t, withAPI(newAPI(t, paid), nil))
 	cases := map[string]string{
 		"X-InternetData-VPN, x_internetdata_matched": "",
+		"Upgrade, X~InternetData-VPN":                "Upgrade",
 		"Upgrade, X-InternetData-VPN":                "Upgrade",
 		"keep-alive,X-InternetData-VPN ,  Upgrade":   "keep-alive, Upgrade",
 		"keep-alive, Upgrade":                        "keep-alive, Upgrade",
