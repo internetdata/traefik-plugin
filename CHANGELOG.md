@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.2 - 2026-12-26
+
+### Fixes
+
+- Drop a visitor's own copy of our headers when its name holds any mark a web server reads as a dash, such as `~` ([`1c9709b`](https://github.com/internetdata/traefik-plugin/commit/1c9709bba9ac4dd3d760b77a6fe882350a09092e))
+
 ## 1.0.1 - 2026-12-23
 
 ### Fixes
