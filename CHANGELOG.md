@@ -2,6 +2,15 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.4 - 2026-12-28
+
+### Fixes
+
+- Look up whoever calls through a Cloudflare Worker by the Worker's address, even with Cloudflare's ranges in `trustedProxies`. Anybody with a Worker could name any visitor in `X-Forwarded-For` and get in as them ([`2885189`](https://github.com/internetdata/traefik-plugin/commit/28851892291313269441326fb21a5d8482e8afa4))
+- Look up every path that can step out of `allowPaths`, whatever is written between or in place of its dots, such as `/webhooks/..%20x` or `/webhooks/%c0%ae%c0%ae/admin` ([`2885189`](https://github.com/internetdata/traefik-plugin/commit/28851892291313269441326fb21a5d8482e8afa4), [`5839ff2`](https://github.com/internetdata/traefik-plugin/commit/5839ff2b5e0a0aebc4f837e114315df96dcf3fea))
+- Say in the log when a trusted proxy on a private address names no visitor, which leaves everybody unchecked where the entry point's `forwardedHeaders.trustedIPs` lacks it ([`f99d381`](https://github.com/internetdata/traefik-plugin/commit/f99d3815a2d00ebf5b0cb49a900c0b13591c6ae4))
+- Go on answering with a `database` error when a lost database has only a sample of its fuller one in the folder ([`2885189`](https://github.com/internetdata/traefik-plugin/commit/28851892291313269441326fb21a5d8482e8afa4))
+
 ## 1.0.3 - 2026-12-28
 
 ### Fixes

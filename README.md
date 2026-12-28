@@ -17,7 +17,7 @@ experimental:
   plugins:
     internetdata:
       moduleName: github.com/internetdata/traefik-plugin
-      version: v1.0.3
+      version: v1.0.4
 ```
 
 3. Define a middleware in the dynamic configuration, and name it on the routers that should have it:
