@@ -364,7 +364,7 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 		req.RemoteAddr = from
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 	}
-	for _, target := range []string{"/health/live", "/health/a%00b", "/health/v1%20.%20final.2", "/health/caf%C3%A9", "/health/100%25"} {
+	for _, target := range []string{"/health/live", "/health/a%00b", "/health/v1%20.%20final.2", "/health/caf%C3%A9", "/health/%e0%a4%b9", "/health/%f0%9f%98%80", "/health/100%25"} {
 		at(target, "185.65.134.1:1")
 	}
 	if a.count() != 0 {
@@ -375,6 +375,9 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 		"/health/..;x=1/admin", "/healt", "/health/..%00x", "/health/%2e%09%2e/admin", "/health/%252e%252e/admin",
 		"/health/%252e%252e%00x", "/health/..%3Fx", "/health/%25%30%30.%2500./admin", "/health/..%20HTTP/1.1%0d%0aX:",
 		"/health/..%7f/admin", "/health/%252%00e%252%00e%00x", "/health/%c0%ae%c0%ae/admin", "/health/%25u002e%25u002e/admin",
+		"/health/.%e0%2580%25ae/admin", "/health/.%25e0%80%ae/admin", "/health/.%f8%80%80%80%ae/admin",
+		"/health/.%fc%80%80%80%80%ae/admin",
+		"/health/%ef%bc%8e%ef%bc%8e/admin", "/health/..%ef%bc%8fadmin", "/health/%e0%40%ae%e0%40%ae/admin",
 	}
 	for i, target := range evasions {
 		at(target, "185.65.134."+strconv.Itoa(i+1)+":1")
@@ -666,7 +669,7 @@ func TestATrustedProxysOwnRequestIsNotChecked(t *testing.T) {
 	}
 }
 
-func TestAPrivateProxyThatNamesNobodyIsLogged(t *testing.T) {
+func TestAPrivateProxyThatNamesNobodyIsLoggedOnce(t *testing.T) {
 	config := CreateConfig()
 	config.APIKey = "private"
 	config.TrustedProxies = []string{"10.0.0.0/8"}
@@ -674,17 +677,22 @@ func TestAPrivateProxyThatNamesNobodyIsLogged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rw := visit(handler, "10.0.0.1:1", nil); rw.Code != http.StatusOK {
-		t.Errorf("answered %d", rw.Code)
+	for _, from := range []string{"10.0.0.1:1", "10.0.0.2:1", "10.0.0.3:1"} {
+		if rw := visit(handler, from, nil); rw.Code != http.StatusOK {
+			t.Errorf("%s answered %d", from, rw.Code)
+		}
 	}
 	warned.mu.Lock()
 	defer warned.mu.Unlock()
-	for message := range warned.seen {
-		if strings.HasPrefix(message, "private a request from 10.0.0.1, one of trustedProxies") {
-			return
+	said := 0
+	for about := range warned.seen {
+		if about == "private own" || strings.HasPrefix(about, "private a request from") {
+			said++
 		}
 	}
-	t.Error("the log doesn't say that the proxy names no visitor")
+	if said != 1 {
+		t.Errorf("said %d times that a proxy names no visitor", said)
+	}
 }
 
 func TestACloudflareWorkerIsNoProxy(t *testing.T) {

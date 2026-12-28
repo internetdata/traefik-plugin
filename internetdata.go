@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const userAgent = "internetdata-traefik/1.0.4"
@@ -183,7 +184,8 @@ func (m *middleware) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	// A trusted proxy's own address is no visitor's: its health checks come from it. An address of its network that it names
 	// itself is a visitor's, since what a CDN's customers run there calls from it.
 	if isOwn {
-		m.logger.warn("a request from " + ip.String() + ", one of trustedProxies, names no visitor in X-Forwarded-For, so it " +
+		// Said of one address for all of them: on a private network each pod and probe can come from another.
+		m.logger.warnOnce("own", "a request from "+ip.String()+", one of trustedProxies, names no visitor in X-Forwarded-For, so it "+
 			"isn't checked: where that's no health check, name the proxy in the entry point's forwardedHeaders.trustedIPs too")
 		m.next.ServeHTTP(rw, req)
 		return
@@ -241,22 +243,25 @@ var dots = regexp.MustCompile("(?:^|[/\\\\])\x00?\\.\x00?\\.?\x00?(?:[/\\\\;?#\x
 
 var escape = regexp.MustCompile("(?i)%\x00?([0-9a-f])\x00?([0-9a-f])")
 
-// odd is a character in UTF-8 longer than it has to be, which some older servers still read: %c0%ae is a dot to them.
-var odd = regexp.MustCompile("(?i)%(?:u[0-9a-f]{4}|c[01]|e0%[89]|f0%8)")
+// odd is a character in a spelling some servers still read as a dot or a slash: %u002e, or its full-width form.
+var odd = regexp.MustCompile("%[uU][0-9a-fA-F]{4}|[．／＼]")
 
-var nuls = regexp.MustCompile("\x00+")
+// blanks are control characters, spaces and DEL. A pattern and no strings.Map, which would lose a byte that is no letter.
+var blanks = regexp.MustCompile("[\x00- \x7f]+")
 
 // evasive is whether a server can read a path as leading elsewhere: /webhooks/..%2Fadmin is /admin to many, and so is
 // /webhooks/%252e%252e/admin where an app behind another proxy decodes it once more.
 func evasive(url *url.URL) bool {
-	if strings.Contains(url.Path, "\\") || strings.Contains(strings.ToLower(url.EscapedPath()), "%2f") ||
-		odd.MatchString(url.EscapedPath()) {
+	if strings.Contains(url.Path, "\\") || strings.Contains(strings.ToLower(url.EscapedPath()), "%2f") {
 		return true
 	}
 	path := url.Path
 	for round := 0; round < 4; round++ {
-		path = nuls.ReplaceAllString(strings.Map(blank, path), "\x00")
-		if dots.MatchString(path) || odd.MatchString(path) {
+		path = blanks.ReplaceAllString(path, "\x00")
+		bytes := strings.ReplaceAll(path, "\x00", "")
+		// Some older servers read bytes that are no UTF-8, such as a dot written as %c0%ae, longer than it has to be. And a
+		// character encoded twice in part is no UTF-8 after the first round.
+		if dots.MatchString(path) || odd.MatchString(bytes) || !utf8.ValidString(bytes) {
 			return true
 		}
 		decoded := escape.ReplaceAllStringFunc(path, func(hex string) string {
@@ -269,14 +274,6 @@ func evasive(url *url.URL) bool {
 		path = decoded
 	}
 	return true
-}
-
-// blank turns control characters, spaces and DEL into a NUL, for strings.Map.
-func blank(letter rune) rune {
-	if letter <= ' ' || letter == '\x7f' {
-		return 0
-	}
-	return letter
 }
 
 func (m *middleware) refuse(rw http.ResponseWriter, req *http.Request, ip string, signals []string) {
@@ -318,7 +315,12 @@ func (l *logger) write(message string) {
 
 // warn says each message once an hour, since a misconfiguration is the same on every request.
 func (l *logger) warn(message string) {
-	if warned.first(l.name + " " + message) {
+	l.warnOnce(message, message)
+}
+
+// warnOnce says one of the messages about the same thing an hour, where each names something else.
+func (l *logger) warnOnce(about, message string) {
+	if warned.first(l.name + " " + about) {
 		l.write(message)
 	}
 }
