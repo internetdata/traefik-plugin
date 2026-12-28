@@ -198,23 +198,27 @@ func (d *databases) refresh() {
 	d.settle()
 }
 
-// fuller is the database that answers all another does, and more: the other can go once this one is there.
+// fuller is the database that answers all another does, and more: the other can go once this one is there, and whole.
 var fuller = map[string]string{"ip_country": "ip_geolocation", "vpn_ip": "vpn_ip_extended"}
 
 // settle puts the files in order and finds a database that was open and isn't.
 func (d *databases) settle() {
 	open := make([]*databaseFile, 0, len(d.files))
 	held := map[string]bool{}
+	whole := map[string]bool{}
 	for _, file := range d.files {
 		open = append(open, file)
 		held[file.base] = true
+		if !strings.Contains(file.db.kind, ".sample.") {
+			whole[file.base] = true
+		}
 	}
 	sort.Slice(open, func(i, j int) bool { return open[i].path < open[j].path })
 	d.open = open
 	d.lost = ""
 	d.sparesLost = false
 	for base := range d.had {
-		if held[base] || held[fuller[base]] {
+		if held[base] || whole[fuller[base]] {
 			continue
 		}
 		if d.lost == "" || base < d.lost {

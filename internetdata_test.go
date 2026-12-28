@@ -364,14 +364,17 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 		req.RemoteAddr = from
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 	}
-	at("/health/live", "185.65.134.1:1")
+	for _, target := range []string{"/health/live", "/health/a%00b", "/health/v1%20.%20final.2"} {
+		at(target, "185.65.134.1:1")
+	}
 	if a.count() != 0 {
 		t.Errorf("%d lookups", a.count())
 	}
 	evasions := []string{
 		"/health/../admin", "/health/..%2Fadmin", "/health/%2e%2e/admin", `/health/..%5Cadmin`, "/health/..;/admin",
 		"/health/..;x=1/admin", "/healt", "/health/..%00x", "/health/%2e%09%2e/admin", "/health/%252e%252e/admin",
-		"/health/%252e%252e%00x", "/health/..%3Fx",
+		"/health/%252e%252e%00x", "/health/..%3Fx", "/health/%25%30%30.%2500./admin", "/health/..%20HTTP/1.1%0d%0aX:",
+		"/health/..%7f/admin", "/health/%252%00e%252%00e%00x",
 	}
 	for i, target := range evasions {
 		at(target, "185.65.134."+strconv.Itoa(i+1)+":1")
@@ -659,6 +662,34 @@ func TestATrustedProxysOwnRequestIsNotChecked(t *testing.T) {
 	for _, forwarded := range []string{"173.245.48.7", "unknown, 173.245.48.8"} {
 		if rw := visit(handler, "173.245.48.9:1", map[string]string{"X-Forwarded-For": forwarded}); rw.Code != http.StatusForbidden {
 			t.Errorf("a visitor on the proxy's own network, %q, answered %d", forwarded, rw.Code)
+		}
+	}
+}
+
+func TestACloudflareWorkerIsNoProxy(t *testing.T) {
+	proxies, err := parseRanges("trustedProxies", []string{"2a06:98c0::/29", "173.245.48.0/20"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const worker = "2a06:98c0:3600::103"
+	for _, tt := range [][2]string{{"173.245.48.9:1", worker}, {"173.245.48.9:1", "8.8.8.8, " + worker}, {"[" + worker + "]:1", "8.8.8.8"}} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = tt[0]
+		req.Header.Set("X-Forwarded-For", tt[1])
+		if got, isOwn := visitor(req, proxies); got.String() != worker || isOwn {
+			t.Errorf("%s with %q is %s, own %t", tt[0], tt[1], got, isOwn)
+		}
+	}
+}
+
+func TestASampleReplacesNothing(t *testing.T) {
+	for base, by := range fuller {
+		d := &databases{had: map[string]string{base: base + ".mmdb"}, files: map[string]*databaseFile{
+			"a": {base: by, db: &mmdb{kind: "internetdata " + by + "_v1.sample.mmdb"}},
+		}}
+		d.settle()
+		if d.lost != base {
+			t.Errorf("with a sample of %s, lost is %q, want %q", by, d.lost, base)
 		}
 	}
 }

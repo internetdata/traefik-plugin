@@ -230,31 +230,29 @@ func (m *middleware) allowed(ip net.IP, req *http.Request) bool {
 	return inRanges(ip, m.allowIPs)
 }
 
-// evasive is whether a server can read a path as leading elsewhere: /webhooks/..%2Fadmin is /admin to many. A URL parser
-// drops a tab between two dots, and a NUL is judged as the end of a part too, which it is to a server that stops there.
+// dots is a step up or in place, with either slash, with the semicolon a Java server ends a part of a path at, and with
+// the marks a path itself ends at. A NUL stands here for any control character, space or DEL: nothing to one server and the
+// end of the path to another, so it may stand between any two characters and after the last.
+var dots = regexp.MustCompile("(?:^|[/\\\\])\x00?\\.\x00?\\.?\x00?(?:[/\\\\;?#\x00]|$)")
+
+var escape = regexp.MustCompile("(?i)%\x00?([0-9a-f])\x00?([0-9a-f])")
+
+var nuls = regexp.MustCompile("\x00+")
+
+// evasive is whether a server can read a path as leading elsewhere: /webhooks/..%2Fadmin is /admin to many, and so is
+// /webhooks/%252e%252e/admin where an app behind another proxy decodes it once more.
 func evasive(url *url.URL) bool {
-	return strings.Contains(url.Path, "\\") || strings.Contains(strings.ToLower(url.EscapedPath()), "%2f") ||
-		holdsStep(url.Path, "") || holdsStep(url.Path, "/")
-}
-
-var escape = regexp.MustCompile("%[0-9a-fA-F]{2}")
-
-// holdsStep is whether a path has a part that leads up or stays in place, as it stands or once it's decoded again, as an
-// app behind another proxy does.
-func holdsStep(path, nul string) bool {
+	if strings.Contains(url.Path, "\\") || strings.Contains(strings.ToLower(url.EscapedPath()), "%2f") {
+		return true
+	}
+	path := url.Path
 	for round := 0; round < 4; round++ {
-		path = strings.Map(printed, strings.ReplaceAll(path, "\x00", nul))
-		for _, part := range strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' }) {
-			// Java's servers read a part up to its first semicolon, so ..; is .. there.
-			if i := strings.IndexAny(part, ";?#"); i >= 0 {
-				part = part[:i]
-			}
-			if part == "." || part == ".." {
-				return true
-			}
+		path = nuls.ReplaceAllString(strings.Map(blank, path), "\x00")
+		if dots.MatchString(path) {
+			return true
 		}
 		decoded := escape.ReplaceAllStringFunc(path, func(hex string) string {
-			code, _ := strconv.ParseUint(hex[1:], 16, 8)
+			code, _ := strconv.ParseUint(strings.ReplaceAll(hex[1:], "\x00", ""), 16, 8)
 			return string([]byte{byte(code)})
 		})
 		if decoded == path {
@@ -265,10 +263,10 @@ func holdsStep(path, nul string) bool {
 	return true
 }
 
-// printed leaves out control characters and spaces, for strings.Map.
-func printed(letter rune) rune {
-	if letter <= ' ' {
-		return -1
+// blank turns control characters, spaces and DEL into a NUL, for strings.Map.
+func blank(letter rune) rune {
+	if letter <= ' ' || letter == '\x7f' {
+		return 0
 	}
 	return letter
 }

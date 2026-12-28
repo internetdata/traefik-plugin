@@ -77,7 +77,7 @@ spec:
 
 ### Behind another proxy
 
-Where a load balancer or a CDN stands in front of Traefik, name its ranges in `trustedProxies`, and in Traefik's own `forwardedHeaders.trustedIPs` for the entry point. The visitor is then the last address in `X-Forwarded-For` that isn't one of those, and a request that names nobody there, such as a CDN's own health check, isn't checked. Without it, the plugin sees the proxy's address: a private one is never looked up, and a public one is looked up in place of your visitor's.
+Where a load balancer or a CDN stands in front of Traefik, name its ranges in `trustedProxies`, and in Traefik's own `forwardedHeaders.trustedIPs` for the entry point. The visitor is then the last address in `X-Forwarded-For` that isn't one of those, and a request that names nobody there, such as a CDN's own health check, isn't checked. If another proxy sits between the CDN and Traefik, that health check arrives with the CDN's address in the header and is looked up like a visitor, so put its path in `allowPaths`. A Cloudflare Worker counts as a visitor too, though it calls from one of Cloudflare's ranges. Without `trustedProxies`, the plugin sees the proxy's address: a private one is never looked up, and a public one is looked up in place of your visitor's.
 
 ## Read the visitor
 
