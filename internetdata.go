@@ -241,18 +241,22 @@ var dots = regexp.MustCompile("(?:^|[/\\\\])\x00?\\.\x00?\\.?\x00?(?:[/\\\\;?#\x
 
 var escape = regexp.MustCompile("(?i)%\x00?([0-9a-f])\x00?([0-9a-f])")
 
+// odd is a character in UTF-8 longer than it has to be, which some older servers still read: %c0%ae is a dot to them.
+var odd = regexp.MustCompile("(?i)%(?:u[0-9a-f]{4}|c[01]|e0%[89]|f0%8)")
+
 var nuls = regexp.MustCompile("\x00+")
 
 // evasive is whether a server can read a path as leading elsewhere: /webhooks/..%2Fadmin is /admin to many, and so is
 // /webhooks/%252e%252e/admin where an app behind another proxy decodes it once more.
 func evasive(url *url.URL) bool {
-	if strings.Contains(url.Path, "\\") || strings.Contains(strings.ToLower(url.EscapedPath()), "%2f") {
+	if strings.Contains(url.Path, "\\") || strings.Contains(strings.ToLower(url.EscapedPath()), "%2f") ||
+		odd.MatchString(url.EscapedPath()) {
 		return true
 	}
 	path := url.Path
 	for round := 0; round < 4; round++ {
 		path = nuls.ReplaceAllString(strings.Map(blank, path), "\x00")
-		if dots.MatchString(path) {
+		if dots.MatchString(path) || odd.MatchString(path) {
 			return true
 		}
 		decoded := escape.ReplaceAllStringFunc(path, func(hex string) string {
