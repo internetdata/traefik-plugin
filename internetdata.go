@@ -18,7 +18,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 )
 
 const userAgent = "internetdata-traefik/1.0.4"
@@ -243,8 +242,9 @@ var dots = regexp.MustCompile("(?:^|[/\\\\])\x00?\\.\x00?\\.?\x00?(?:[/\\\\;?#\x
 
 var escape = regexp.MustCompile("(?i)%\x00?([0-9a-f])\x00?([0-9a-f])")
 
-// odd is a character in a spelling some servers still read as a dot or a slash: %u002e, or its full-width form.
-var odd = regexp.MustCompile("%[uU][0-9a-fA-F]{4}|[．／＼]")
+// odd is a dot, a slash or a percent sign in a spelling some servers still read as one: %u002e, or a look-alike such as the
+// full-width dot.
+var odd = regexp.MustCompile("%[uU][0-9a-fA-F]{4}|[．／＼％․‥﹒﹨﹪∕⁄∖]")
 
 // blanks are control characters, spaces and DEL. A pattern and no strings.Map, which would lose a byte that is no letter.
 var blanks = regexp.MustCompile("[\x00- \x7f]+")
@@ -259,9 +259,7 @@ func evasive(url *url.URL) bool {
 	for round := 0; round < 4; round++ {
 		path = blanks.ReplaceAllString(path, "\x00")
 		bytes := strings.ReplaceAll(path, "\x00", "")
-		// Some older servers read bytes that are no UTF-8, such as a dot written as %c0%ae, longer than it has to be. And a
-		// character encoded twice in part is no UTF-8 after the first round.
-		if dots.MatchString(path) || odd.MatchString(bytes) || !utf8.ValidString(bytes) {
+		if dots.MatchString(path) || odd.MatchString(bytes) || overlong(bytes) {
 			return true
 		}
 		decoded := escape.ReplaceAllStringFunc(path, func(hex string) string {
@@ -274,6 +272,26 @@ func evasive(url *url.URL) bool {
 		path = decoded
 	}
 	return true
+}
+
+// overlong is whether a path has bytes that open UTF-8 longer than it has to be, which some older servers still read: %c0%ae
+// is a dot to them, and so is %e0%80%ae. No character has such bytes.
+func overlong(path string) bool {
+	for i := 0; i < len(path); i++ {
+		next := byte(0)
+		if i+1 < len(path) {
+			next = path[i+1]
+		}
+		switch lead := path[i]; {
+		case lead == 0xc0 || lead == 0xc1 || lead >= 0xf5:
+			return true
+		case lead == 0xe0 && (next < 0xa0 || next > 0xbf):
+			return true
+		case lead == 0xf0 && (next < 0x90 || next > 0xbf):
+			return true
+		}
+	}
+	return false
 }
 
 func (m *middleware) refuse(rw http.ResponseWriter, req *http.Request, ip string, signals []string) {

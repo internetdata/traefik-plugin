@@ -364,7 +364,8 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 		req.RemoteAddr = from
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 	}
-	for _, target := range []string{"/health/live", "/health/a%00b", "/health/v1%20.%20final.2", "/health/caf%C3%A9", "/health/%e0%a4%b9", "/health/%f0%9f%98%80", "/health/100%25"} {
+	for _, target := range []string{"/health/live", "/health/a%00b", "/health/v1%20.%20final.2", "/health/caf%C3%A9", "/health/%e0%a4%b9", "/health/%f0%9f%98%80", "/health/100%25",
+		"/health/10%25de.png", "/health/100%25%20des.pdf"} {
 		at(target, "185.65.134.1:1")
 	}
 	if a.count() != 0 {
@@ -378,6 +379,7 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 		"/health/.%e0%2580%25ae/admin", "/health/.%25e0%80%ae/admin", "/health/.%f8%80%80%80%ae/admin",
 		"/health/.%fc%80%80%80%80%ae/admin",
 		"/health/%ef%bc%8e%ef%bc%8e/admin", "/health/..%ef%bc%8fadmin", "/health/%e0%40%ae%e0%40%ae/admin",
+		"/health/%e2%80%a5/admin", "/health/..%e2%88%95admin", "/health/%ef%b9%92%ef%b9%92/admin",
 	}
 	for i, target := range evasions {
 		at(target, "185.65.134."+strconv.Itoa(i+1)+":1")
