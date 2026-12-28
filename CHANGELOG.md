@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.5 - 2026-12-28
+
+### Fixes
+
+- Look up more paths that can step out of `allowPaths`: ones with a dot or slash encoded twice in part (`/webhooks/.%e0%2580%25ae/admin`), in broken UTF-8, or written as a look-alike such as the full-width dot. A visitor you refuse could get in with one on a server that still takes it for one ([`e55f9a8`](https://github.com/internetdata/traefik-plugin/commit/e55f9a849fc7fdcbac063016ebb06907a69ff7fd), [`0c3cb8b`](https://github.com/internetdata/traefik-plugin/commit/0c3cb8b915eee37ba487bef45b1c83aadd4b343d))
+- Say once an hour that a trusted proxy names no visitor, whichever address the request comes from. On a private network, each pod and probe added a line to the log and an entry to the plugin's memory ([`e55f9a8`](https://github.com/internetdata/traefik-plugin/commit/e55f9a849fc7fdcbac063016ebb06907a69ff7fd))
+
 ## 1.0.4 - 2026-12-28
 
 ### Fixes
