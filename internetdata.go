@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const userAgent = "internetdata-traefik/1.0.2"
+const userAgent = "internetdata-traefik/1.0.3"
 
 // Config is the plugin's settings, as the README's Settings describes them.
 type Config struct {
