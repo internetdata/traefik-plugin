@@ -268,6 +268,13 @@ func TestARefusal(t *testing.T) {
 	if page := visit(own, "185.65.134.1:1", map[string]string{"Accept": "text/html"}); !strings.Contains(page.Body.String(), "&lt;b&gt;No&lt;/b&gt;") {
 		t.Error("your own message is not escaped")
 	}
+	down := newAPI(t, paid)
+	down.status = http.StatusInternalServerError
+	unsure, _ := build(t, withAPI(down, func(c *Config) { c.FailClosed, c.BlockMessage = true, "Turn your VPN off" }))
+	if page := visit(unsure, "185.65.134.1:1", map[string]string{"Accept": "text/html"}); page.Code != http.StatusForbidden ||
+		!strings.Contains(page.Body.String(), "Try again in a minute") {
+		t.Errorf("somebody nobody could look up reads %s", page.Body)
+	}
 	for signals, want := range map[string]string{
 		"country": "available in your country", "asn": "from the network you're on", "hosting": "from a hosting or cloud network.",
 		"unavailable": "Try again in a minute", "tor,dcproxy,resproxy": "through Tor or through a proxy. Turn it off",
@@ -363,7 +370,8 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 	}
 	evasions := []string{
 		"/health/../admin", "/health/..%2Fadmin", "/health/%2e%2e/admin", `/health/..%5Cadmin`, "/health/..;/admin",
-		"/health/..;x=1/admin", "/healt",
+		"/health/..;x=1/admin", "/healt", "/health/..%00x", "/health/%2e%09%2e/admin", "/health/%252e%252e/admin",
+		"/health/%252e%252e%00x", "/health/..%3Fx",
 	}
 	for i, target := range evasions {
 		at(target, "185.65.134."+strconv.Itoa(i+1)+":1")
@@ -600,6 +608,53 @@ func TestADatabaseThatIsLost(t *testing.T) {
 	}
 	if rw := visit(open, "171.25.193.25:1", nil); rw.Code != http.StatusForbidden {
 		t.Errorf("the country rule answered %d", rw.Code)
+	}
+}
+
+func TestNobodyIsRefusedOverALostRelayOrBotFile(t *testing.T) {
+	for lost, from := range map[string]string{"relay_ip_v1.mmdb": "172.225.46.65:1", "bot_ip_v1.mmdb": "66.249.66.1:1"} {
+		folder := t.TempDir()
+		for _, name := range []string{"hosting_ip_v1.mmdb", "vpn_ip_v1.mmdb", "relay_ip_v1.mmdb", "bot_ip_v1.mmdb"} {
+			put(t, folder, name, name, time.Now())
+		}
+		handler, _ := build(t, func(c *Config) { c.Databases, c.Block = folder, []string{"hosting"} })
+		vpns, _ := build(t, func(c *Config) { c.Databases, c.Block = folder, []string{"vpn"} })
+		if rw := visit(handler, "185.65.134.1:1", nil); rw.Code != http.StatusForbidden {
+			t.Errorf("with every file there, a server answered %d", rw.Code)
+		}
+		if err := os.Remove(filepath.Join(folder, lost)); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(checkEvery + 100*time.Millisecond)
+		if rw := visit(handler, from, nil); rw.Code != http.StatusOK {
+			t.Errorf("without %s, %s answered %d", lost, from, rw.Code)
+		}
+		if rw := visit(vpns, "185.65.134.1:1", nil); rw.Code != http.StatusForbidden {
+			t.Errorf("without %s, a VPN answered %d", lost, rw.Code)
+		}
+	}
+}
+
+func TestLogRefusesNobody(t *testing.T) {
+	a := newAPI(t, paid)
+	a.status = 429
+	handler, behind := build(t, withAPI(a, func(c *Config) { c.Action, c.FailClosed, c.Block = "log", true, []string{"vpn"} }))
+	if rw := visit(handler, "185.65.134.1:1", nil); rw.Code != http.StatusOK || behind.got.Header.Get("X-InternetData-Error") != "quota_exceeded" {
+		t.Errorf("a failed lookup answered %d under log", rw.Code)
+	}
+}
+
+func TestATrustedProxysOwnRequestIsNotChecked(t *testing.T) {
+	a := newAPI(t, paid)
+	handler, _ := build(t, withAPI(a, func(c *Config) { c.Block, c.TrustedProxies = []string{"hosting"}, []string{"173.245.48.0/20"} }))
+	for _, forwarded := range []string{"", "unknown", "173.245.48.7"} {
+		rw := visit(handler, "173.245.48.9:1", map[string]string{"X-Forwarded-For": forwarded})
+		if rw.Code != http.StatusOK || a.count() != 0 {
+			t.Errorf("with %q the proxy's own request answered %d after %d lookups", forwarded, rw.Code, a.count())
+		}
+	}
+	if rw := visit(handler, "173.245.48.9:1", map[string]string{"X-Forwarded-For": "185.65.134.1"}); rw.Code != http.StatusForbidden {
+		t.Errorf("a visitor through it answered %d", rw.Code)
 	}
 }
 

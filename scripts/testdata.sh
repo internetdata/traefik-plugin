@@ -43,6 +43,7 @@ network,provider,confidence,last_seen
 CSV
 build 24 hosting_ip_v1 <<'CSV'
 network,provider,confidence,last_seen
+66.249.66.0/24,google,high,2026-12-23
 185.65.134.0/24,,medium,2026-12-23
 172.225.46.0/24,akamai,high,2026-12-23
 CSV

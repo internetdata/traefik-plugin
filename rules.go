@@ -73,20 +73,21 @@ func readCountries(setting string, entries []string, into map[string]bool) error
 	return nil
 }
 
-// Many of iCloud Private Relay's own addresses are on hosting networks or seen in proxy pools too, so neither counts
-// against one: the relay signal alone says what becomes of its people.
-var notForRelays = []string{"hosting", "pubproxy", "resproxy", "mobproxy", "dcproxy", "ispproxy"}
+// commonOnRelays are what many of iCloud Private Relay's own addresses are as well, and search engines' crawlers some of
+// them. None counts against a relay: the relay signal alone says what becomes of its people.
+var commonOnRelays = []string{"hosting", "pubproxy", "resproxy", "mobproxy", "dcproxy", "ispproxy"}
 
 // judge names what a visitor matches: a signal block names, or country, asn or company. A rule on something the answer
 // doesn't have never matches. A bot whose operator vouches for its address is never refused for where it comes from:
-// search engines crawl from hosting networks, and from one country.
+// search engines crawl from hosting networks, and from one country. Where the file that names the relays or those bots is
+// lost, nobody is refused for what they are too.
 func (r *rules) judge(found *record) []string {
 	if found.verifiedBot {
 		return nil
 	}
 	var matched []string
 	for _, signal := range r.block {
-		if found.flags[signal] && !(found.flags["relay"] && contains(notForRelays, signal)) {
+		if found.flags[signal] && !((found.flags["relay"] || found.sparesLost) && contains(commonOnRelays, signal)) {
 			matched = append(matched, signal)
 		}
 	}
@@ -132,7 +133,7 @@ func (r *rules) warn(found *record, logger *logger) {
 	}
 	if _, known := found.flags["relay"]; !known {
 		for _, signal := range r.block {
-			if contains(notForRelays, signal) {
+			if contains(commonOnRelays, signal) {
 				logger.warn(relaysUnknown)
 				break
 			}

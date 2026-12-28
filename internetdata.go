@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -179,10 +181,17 @@ func (m *middleware) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 		m.next.ServeHTTP(rw, req)
 		return
 	}
+	// Nor is a trusted proxy's own, which its health checks come from.
+	if inRanges(ip, m.proxies) {
+		m.logger.warn("a request came from " + ip.String() + ", one of trustedProxies, and names no visitor in " +
+			"X-Forwarded-For, so it isn't checked")
+		m.next.ServeHTTP(rw, req)
+		return
+	}
 	found, err := m.source.lookup(ip.String())
 	if err != nil {
 		m.logger.failure(err)
-		if m.failClosed {
+		if m.failClosed && !m.log {
 			m.refuse(rw, req, ip.String(), []string{"unavailable"})
 			return
 		}
@@ -222,16 +231,47 @@ func (m *middleware) allowed(ip net.IP, req *http.Request) bool {
 	return inRanges(ip, m.allowIPs)
 }
 
-// evasive is whether a server can read a path as leading elsewhere: /webhooks/..%2Fadmin is /admin to many.
+// evasive is whether a server can read a path as leading elsewhere: /webhooks/..%2Fadmin is /admin to many. A URL parser
+// drops a tab between two dots, and a NUL is judged as the end of a part too, which it is to a server that stops there.
 func evasive(url *url.URL) bool {
-	for _, part := range strings.FieldsFunc(url.Path, func(r rune) bool { return r == '/' || r == '\\' }) {
-		// Java's servers read a part up to its first semicolon, so ..; is .. there.
-		part = strings.SplitN(part, ";", 2)[0]
-		if part == "." || part == ".." {
-			return true
+	return strings.Contains(url.Path, "\\") || strings.Contains(strings.ToLower(url.EscapedPath()), "%2f") ||
+		holdsStep(url.Path, "") || holdsStep(url.Path, "/")
+}
+
+var escape = regexp.MustCompile("%[0-9a-fA-F]{2}")
+
+// holdsStep is whether a path has a part that leads up or stays in place, as it stands or once it's decoded again, as an
+// app behind another proxy does.
+func holdsStep(path, nul string) bool {
+	for round := 0; round < 4; round++ {
+		path = strings.Map(printed, strings.ReplaceAll(path, "\x00", nul))
+		for _, part := range strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' }) {
+			// Java's servers read a part up to its first semicolon, so ..; is .. there.
+			if i := strings.IndexAny(part, ";?#"); i >= 0 {
+				part = part[:i]
+			}
+			if part == "." || part == ".." {
+				return true
+			}
 		}
+		decoded := escape.ReplaceAllStringFunc(path, func(hex string) string {
+			code, _ := strconv.ParseUint(hex[1:], 16, 8)
+			return string([]byte{byte(code)})
+		})
+		if decoded == path {
+			return false
+		}
+		path = decoded
 	}
-	return strings.Contains(url.Path, "\\") || strings.Contains(strings.ToLower(url.EscapedPath()), "%2f")
+	return true
+}
+
+// printed leaves out control characters and spaces, for strings.Map.
+func printed(letter rune) rune {
+	if letter <= ' ' {
+		return -1
+	}
+	return letter
 }
 
 func (m *middleware) refuse(rw http.ResponseWriter, req *http.Request, ip string, signals []string) {
@@ -245,7 +285,8 @@ func (m *middleware) refuse(rw http.ResponseWriter, req *http.Request, ip string
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rw.WriteHeader(http.StatusForbidden)
 	message := m.message
-	if message == "" {
+	// Your sentence is for people your rules refuse. One nobody could look up may be on no VPN at all.
+	if message == "" || contains(signals, "unavailable") {
 		message = reason(signals)
 	}
 	_, _ = rw.Write([]byte(refusalPage(message, ip)))

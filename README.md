@@ -77,7 +77,7 @@ spec:
 
 ### Behind another proxy
 
-Where a load balancer or a CDN stands in front of Traefik, name its ranges in `trustedProxies`, and in Traefik's own `forwardedHeaders.trustedIPs` for the entry point. The visitor is then the last address in `X-Forwarded-For` that isn't one of those. Without it, the plugin sees the proxy's address: a private one is never looked up, and a public one is looked up in place of your visitor's.
+Where a load balancer or a CDN stands in front of Traefik, name its ranges in `trustedProxies`, and in Traefik's own `forwardedHeaders.trustedIPs` for the entry point. The visitor is then the last address in `X-Forwarded-For` that isn't one of those, and a request that names nobody there, such as a CDN's own health check, isn't checked. Without it, the plugin sees the proxy's address: a private one is never looked up, and a public one is looked up in place of your visitor's.
 
 ## Read the visitor
 
@@ -118,7 +118,7 @@ Your service gets a header for each thing that is known, and none for what isn't
 | `allowIps` | | Addresses and ranges never looked up |
 | `allowPaths` | | Path prefixes never looked up, such as `/webhooks/` |
 | `blockMessage` | | The sentence a refused visitor reads, in place of one naming what was found |
-| `failClosed` | `false` | `true` refuses visitors while a lookup can't be made, or a database it was reading is gone |
+| `failClosed` | `false` | `true` refuses visitors while a lookup can't be made, or a database it was reading is gone, unless `action` is `log` |
 | `forward` | `true` | Whether your service gets the headers |
 | `timeoutMs` | `2500` | How long an API lookup may hold a request before the visitor is let through |
 | `cacheTtl` | `3600` | How long an API answer is kept, in seconds |
@@ -170,7 +170,7 @@ for id in ip_country_v1 ip_asn_v1 tor_ip_v1 relay_ip_v1; do
 done
 ```
 
-Run it again on a schedule. A new file is in use within a minute of its `mv`, with no restart. If one is taken away or written over where it lies, the others still answer, and `X-InternetData-Error` says `database` until it's back.
+Run it again on a schedule. A new file is in use within a minute of its `mv`, with no restart. If one is taken away or written over where it lies, the others still answer, and `X-InternetData-Error` says `database` until it's back. While Relay IP or Bot IP is the one missing, nobody is refused for `hosting` or a proxy, since nothing says who's on a relay or which crawler is genuine.
 
 ## Costs and failures
 
