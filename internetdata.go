@@ -176,16 +176,20 @@ func (s *shared) of(settings string, build func() (source, error)) (source, erro
 func (m *middleware) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	dropRecord(req.Header)
 	ip, isOwn := visitor(req, m.proxies)
-	// A private address is no visitor's: a health check's, or that of a proxy trustedProxies doesn't name.
-	if ip == nil || m.allowed(ip, req) || !isPublic(ip) {
+	if ip == nil || m.allowed(ip, req) {
 		m.next.ServeHTTP(rw, req)
 		return
 	}
-	// Nor is a trusted proxy's own, which its health checks come from. An address of its network that it names itself is a
-	// visitor's: what a CDN's customers run there calls from it.
+	// A trusted proxy's own address is no visitor's: its health checks come from it. An address of its network that it names
+	// itself is a visitor's, since what a CDN's customers run there calls from it.
 	if isOwn {
 		m.logger.warn("a request from " + ip.String() + ", one of trustedProxies, names no visitor in X-Forwarded-For, so it " +
 			"isn't checked: where that's no health check, name the proxy in the entry point's forwardedHeaders.trustedIPs too")
+		m.next.ServeHTTP(rw, req)
+		return
+	}
+	// Nor is a private one: a health check's, or that of a proxy trustedProxies doesn't name.
+	if !isPublic(ip) {
 		m.next.ServeHTTP(rw, req)
 		return
 	}

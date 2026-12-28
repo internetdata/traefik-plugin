@@ -666,6 +666,27 @@ func TestATrustedProxysOwnRequestIsNotChecked(t *testing.T) {
 	}
 }
 
+func TestAPrivateProxyThatNamesNobodyIsLogged(t *testing.T) {
+	config := CreateConfig()
+	config.APIKey = "private"
+	config.TrustedProxies = []string{"10.0.0.0/8"}
+	handler, err := New(context.Background(), &site{}, config, "private")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rw := visit(handler, "10.0.0.1:1", nil); rw.Code != http.StatusOK {
+		t.Errorf("answered %d", rw.Code)
+	}
+	warned.mu.Lock()
+	defer warned.mu.Unlock()
+	for message := range warned.seen {
+		if strings.HasPrefix(message, "private a request from 10.0.0.1, one of trustedProxies") {
+			return
+		}
+	}
+	t.Error("the log doesn't say that the proxy names no visitor")
+}
+
 func TestACloudflareWorkerIsNoProxy(t *testing.T) {
 	proxies, err := parseRanges("trustedProxies", []string{"2a06:98c0::/29", "173.245.48.0/20"})
 	if err != nil {
