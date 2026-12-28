@@ -175,16 +175,17 @@ func (s *shared) of(settings string, build func() (source, error)) (source, erro
 
 func (m *middleware) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	dropRecord(req.Header)
-	ip := visitor(req, m.proxies)
+	ip, isOwn := visitor(req, m.proxies)
 	// A private address is no visitor's: a health check's, or that of a proxy trustedProxies doesn't name.
 	if ip == nil || m.allowed(ip, req) || !isPublic(ip) {
 		m.next.ServeHTTP(rw, req)
 		return
 	}
-	// Nor is a trusted proxy's own, which its health checks come from.
-	if inRanges(ip, m.proxies) {
-		m.logger.warn("a request came from " + ip.String() + ", one of trustedProxies, and names no visitor in " +
-			"X-Forwarded-For, so it isn't checked")
+	// Nor is a trusted proxy's own, which its health checks come from. An address of its network that it names itself is a
+	// visitor's: what a CDN's customers run there calls from it.
+	if isOwn {
+		m.logger.warn("a request from " + ip.String() + ", one of trustedProxies, names no visitor in X-Forwarded-For, so it " +
+			"isn't checked: where that's no health check, name the proxy in the entry point's forwardedHeaders.trustedIPs too")
 		m.next.ServeHTTP(rw, req)
 		return
 	}
@@ -221,11 +222,9 @@ func (m *middleware) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 }
 
 func (m *middleware) allowed(ip net.IP, req *http.Request) bool {
-	if !evasive(req.URL) {
-		for _, prefix := range m.allowPaths {
-			if strings.HasPrefix(req.URL.Path, prefix) {
-				return true
-			}
+	for _, prefix := range m.allowPaths {
+		if strings.HasPrefix(req.URL.Path, prefix) {
+			return !evasive(req.URL) || inRanges(ip, m.allowIPs)
 		}
 	}
 	return inRanges(ip, m.allowIPs)

@@ -448,7 +448,7 @@ func TestTheVisitorBehindProxies(t *testing.T) {
 		if tt.forwarded != "" {
 			req.Header.Set("X-Forwarded-For", tt.forwarded)
 		}
-		if got := visitor(req, proxies); got.String() != tt.want {
+		if got, _ := visitor(req, proxies); got.String() != tt.want {
 			t.Errorf("%s with %q is %s, want %s", tt.from, tt.forwarded, got, tt.want)
 		}
 	}
@@ -456,7 +456,7 @@ func TestTheVisitorBehindProxies(t *testing.T) {
 	req.RemoteAddr = "10.0.0.1:1"
 	req.Header.Add("X-Forwarded-For", "1.1.1.1")
 	req.Header.Add("X-Forwarded-For", "8.8.8.8")
-	if got := visitor(req, proxies); got.String() != "8.8.8.8" {
+	if got, _ := visitor(req, proxies); got.String() != "8.8.8.8" {
 		t.Errorf("a repeated header reads %s", got)
 	}
 }
@@ -647,7 +647,7 @@ func TestLogRefusesNobody(t *testing.T) {
 func TestATrustedProxysOwnRequestIsNotChecked(t *testing.T) {
 	a := newAPI(t, paid)
 	handler, _ := build(t, withAPI(a, func(c *Config) { c.Block, c.TrustedProxies = []string{"hosting"}, []string{"173.245.48.0/20"} }))
-	for _, forwarded := range []string{"", "unknown", "173.245.48.7"} {
+	for _, forwarded := range []string{"", "unknown"} {
 		rw := visit(handler, "173.245.48.9:1", map[string]string{"X-Forwarded-For": forwarded})
 		if rw.Code != http.StatusOK || a.count() != 0 {
 			t.Errorf("with %q the proxy's own request answered %d after %d lookups", forwarded, rw.Code, a.count())
@@ -655,6 +655,26 @@ func TestATrustedProxysOwnRequestIsNotChecked(t *testing.T) {
 	}
 	if rw := visit(handler, "173.245.48.9:1", map[string]string{"X-Forwarded-For": "185.65.134.1"}); rw.Code != http.StatusForbidden {
 		t.Errorf("a visitor through it answered %d", rw.Code)
+	}
+	for _, forwarded := range []string{"173.245.48.7", "unknown, 173.245.48.8"} {
+		if rw := visit(handler, "173.245.48.9:1", map[string]string{"X-Forwarded-For": forwarded}); rw.Code != http.StatusForbidden {
+			t.Errorf("a visitor on the proxy's own network, %q, answered %d", forwarded, rw.Code)
+		}
+	}
+}
+
+func TestADatabaseTakenAwayForAFullerOne(t *testing.T) {
+	folder := t.TempDir()
+	put(t, folder, "ip_country_v1.mmdb", "country.mmdb", time.Now())
+	handler, behind := build(t, func(c *Config) { c.Databases, c.FailClosed = folder, true })
+	visit(handler, "171.25.193.25:1", nil)
+	put(t, folder, "ip_geolocation_v1.mmdb", "geolocation.mmdb", time.Now())
+	if err := os.Remove(filepath.Join(folder, "country.mmdb")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(checkEvery + 100*time.Millisecond)
+	if rw := visit(handler, "185.65.134.1:1", nil); rw.Code != http.StatusOK || behind.got.Header.Get("X-InternetData-Error") != "" {
+		t.Errorf("answered %d, error %q", rw.Code, behind.got.Header.Get("X-InternetData-Error"))
 	}
 }
 
