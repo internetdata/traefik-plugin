@@ -55,7 +55,14 @@ var looks = map[string]string{
 var lookAlikes = readAs(looks)
 
 func readAs(looks map[string]string) map[rune]string {
-	read := map[rune]string{'\u2025': "..", '\ufe30': "..", '\u2047': "??", '\u2048': "?!"}
+	read := map[rune]string{'\u2025': "..", '\ufe30': "..", '\u2047': "??", '\u2048': "?!", '\u3255': "25"}
+	// Characters that show nothing, which a server may drop.
+	for _, unseen := range "\u00ad\u034f\u061c\u180e\u200b\u200c\u200d\u200e\u200f\u2060\u2061\u2062\u2063\u2064\ufeff" {
+		read[unseen] = "\x00"
+	}
+	for control := rune(0x80); control < 0xa0; control++ {
+		read[control] = "\x00"
+	}
 	for same, letters := range looks {
 		for _, letter := range letters {
 			read[letter] = same

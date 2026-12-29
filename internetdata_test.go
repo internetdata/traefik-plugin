@@ -384,6 +384,9 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 		"/health/..%ef%00%bc%8fadmin", "/health/..%25u00a5admin", "/health/..%c0%25qfadmin", "/health/%c0%25qe%c0%25qe/admin",
 		"/health/..%ef%b8%94/admin", "/health/%25%c2%b2e%25%c2%b2e/admin", "/health/%ef%bc%85u002e%ef%bc%85u002e/admin",
 		"/health/..%ef%bf%a5admin", "/health/%252525252e%252525252e/admin", "/health%c0%ef%bc%8f..%ef%bc%8fadmin",
+		"/health/..%25u00c0%25u00afadmin", "/health/..%25u012fadmin", "/health/..%e0%80%25qfadmin", "/health/%251u%251u/admin",
+		"/health/.%ed%a0%80./admin", "/health/.%f4%90%80%80./admin", "/health/.%c2%00%af./admin",
+		"/health/.%e2%80%8b./admin", "/health/.%c2%ad./admin", "/health/%25%e3%89%952e%25%e3%89%952e/admin",
 		"/health/" + strings.Repeat("a", 5000),
 	}
 	at("/health/a%00b", "185.65.134.1:1")
