@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.7 - 2026-12-29
+
+### Fixes
+
+- Leave long ordinary paths alone under `allowPaths`. One past 1024 characters was looked up, such as a signed token, and so were names such as `l%25u2019%25E9t%25E9.pdf`, so their visitors could be refused ([`a66e255`](https://github.com/internetdata/traefik-plugin/commit/a66e25560930b93879c59bac75453faca354cb4e), [`c5808ec`](https://github.com/internetdata/traefik-plugin/commit/c5808ecd4fdaf7f497251e853f9b6253aff62638))
+- Look up more paths that can step out of `allowPaths`, such as `/health/%c0%c0%ae%c0%c0%ae/admin` ([`a66e255`](https://github.com/internetdata/traefik-plugin/commit/a66e25560930b93879c59bac75453faca354cb4e), [`c5808ec`](https://github.com/internetdata/traefik-plugin/commit/c5808ecd4fdaf7f497251e853f9b6253aff62638))
+
 ## 1.0.6 - 2026-12-29
 
 ### Fixes
