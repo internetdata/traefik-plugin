@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.6 - 2026-12-29
+
+### Fixes
+
+- Leave ordinary file names alone under `allowPaths`. One with a full-width sign, a percent sign or an accent in an old encoding, such as `50％.pdf`, was looked up, and its visitor could be refused ([`e7bf097`](https://github.com/internetdata/traefik-plugin/commit/e7bf09788d4ddafbca2500b801e466cc392726a6), [`6ba5c00`](https://github.com/internetdata/traefik-plugin/commit/6ba5c007304402c2ec3645b287a304446ba043d5), [`bc99e1d`](https://github.com/internetdata/traefik-plugin/commit/bc99e1da49853d0c59d117b0c50a09f48821c02e))
+- Look up more paths that can step out of `allowPaths`, such as `/webhooks/%ef%b8%b0/admin`, and any that is too long or too tangled to read through ([`e7bf097`](https://github.com/internetdata/traefik-plugin/commit/e7bf09788d4ddafbca2500b801e466cc392726a6), [`6ba5c00`](https://github.com/internetdata/traefik-plugin/commit/6ba5c007304402c2ec3645b287a304446ba043d5), [`bc99e1d`](https://github.com/internetdata/traefik-plugin/commit/bc99e1da49853d0c59d117b0c50a09f48821c02e))
+
 ## 1.0.5 - 2026-12-28
 
 ### Fixes
