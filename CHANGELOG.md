@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.8 - 2026-12-30
+
+### Fixes
+
+- Look up more paths that can step out of `allowPaths`, such as `/health/%u00c0%ud841%u00ae%u00c0%ud841%u00ae/admin` ([`6e6b7a6`](https://github.com/internetdata/traefik-plugin/commit/6e6b7a6ff33ddc0fb3666d7d474967cf379497b1), [`6812b1c`](https://github.com/internetdata/traefik-plugin/commit/6812b1c90ded03117251459dc5d6b2cb938ceab7))
+- Leave names such as `%C9.%C9.%C9tude.pdf` alone under `allowPaths`, where every initial is an accent in an old encoding ([`6e6b7a6`](https://github.com/internetdata/traefik-plugin/commit/6e6b7a6ff33ddc0fb3666d7d474967cf379497b1))
+
 ## 1.0.7 - 2026-12-29
 
 ### Fixes
