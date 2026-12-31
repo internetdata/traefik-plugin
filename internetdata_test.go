@@ -401,7 +401,8 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 		"/health/%25u00c0%25u00c0%25u00ae%25u00c0%25u00c0%25u00ae/admin", "/health/..%E9admin",
 		"/health/.%80.%E9admin", "/health/%80..%E9admin", "/health/..%80admin",
 		"/health/.%C2.%E9admin", "/health/%E9..%E9admin", "/health/.%E2%80.%E9admin", "/health/%80.%80.%E9admin",
-		"/health/%E9.%E9.%FFadmin", "/health/.%25ud841%25udc41./admin", "/health/..%25ud83d%25ude00admin",
+		"/health/%E9.%E9.%FFadmin", "/health/%F8.%F8.%FFadmin", "/health/%25uff0e%25ud83d%25ude00%25uff0e/admin", "/health/%c0%ae%c0%ae%c0%c0admin",
+		"/health/%25u00ef%25ud841%25udc41%25u00bc%25u008e%25u00ef%25ud841%25udc41%25u00bc%25u008e/admin", "/health/.%25ud841%25udc41./admin", "/health/..%25ud83d%25ude00admin",
 		"/health/%25u00c0%25ud841%25udc41%25u00ae%25u00c0%25ud841%25udc41%25u00ae/admin",
 		"/health/%25u00c0%25ud841%25u00ae%25u00c0%25ud841%25u00ae/admin", "/health/%25u00c0%25u00ae%25u00c0%25u00ae%25ud841x",
 	}

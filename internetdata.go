@@ -268,26 +268,34 @@ var letters = regexp.MustCompile(strings.ReplaceAll(letter, "N", `\x00*`))
 // strays are those characters written whole, and each byte that is part of none.
 var strays = regexp.MustCompile(strings.ReplaceAll(letter, "N", "") + `|[\x{80}-\x{ff}]`)
 
-// What a stray byte is marked as, by its kind: a first byte of a character, a later one, half of a character past U+FFFF, and
-// one that no character starts with any more.
+// What a stray byte is marked as, by its kind: a first byte of a character, a later one, half of a character past U+FFFF,
+// one that no character starts with any more, and one that none ever did.
 const (
 	firstMark = "\u0100"
 	laterMark = "\u0101"
 	halfMark  = "\u0102"
-	wasteMark = "\u0103"
+	oldMark   = "\u0103"
+	wasteMark = "\u0104"
 )
 
 // cutStep is a step up with a stray byte behind it, which a server may read the path no further than. The kinds are told
 // apart since .\x80.\xe9 may lose the one between its dots and end at the other.
-var cutStep = regexp.MustCompile(`(^|[/\\])([\x00\x{100}-\x{103}]*)\.([\x00\x{100}-\x{103}]*)\.\x00*([\x{100}-\x{103}])`)
+var cutStep = regexp.MustCompile(`(^|[/\\])([\x00\x{100}-\x{104}]*)\.([\x00\x{100}-\x{104}]*)\.\x00*([\x{100}-\x{104}])`)
 
-var marks = strings.NewReplacer(firstMark, "", laterMark, "", halfMark, "", wasteMark, "")
+var marks = strings.NewReplacer(firstMark, "", laterMark, "", halfMark, "", oldMark, "", wasteMark, "")
 
 // overlong is ASCII in more bytes of UTF-8 than it takes, %c0%ae, as a server reads it that checks neither the length nor
 // that the later bytes are later bytes: %e0%40%ae is a dot too.
-var overlong = regexp.MustCompile(strings.NewReplacer("NONE", `\x00*[\x00@\x{80}\x{c0}]`,
-	"HIGH", `\x00*([\x00\x01@A\x{80}\x{81}\x{c0}\x{c1}])`).Replace(
-	`(?:([\x{c0}\x{c1}])|\x{e0}HIGH|\x{f0}NONEHIGH|\x{f8}NONENONEHIGH|\x{fc}NONENONENONEHIGH)[\x00\x{102}]*([^\x00\x{102}])`))
+var overlong = overlongTo(`[^\x00\x{102}]`)
+
+// overlongAlone is that where the last byte alone is checked, so a stray %c0 behind two dots is left for a server to end at.
+var overlongAlone = overlongTo(`[\x{80}-\x{bf}]`)
+
+func overlongTo(last string) *regexp.Regexp {
+	return regexp.MustCompile(strings.NewReplacer("NONE", `\x00*[\x00@\x{80}\x{c0}]`,
+		"HIGH", `\x00*([\x00\x01@A\x{80}\x{81}\x{c0}\x{c1}])`).Replace(
+		`(?:([\x{c0}\x{c1}])|\x{e0}HIGH|\x{f0}NONEHIGH|\x{f8}NONENONEHIGH|\x{fc}NONENONENONEHIGH)[\x00\x{102}]*(` + last + `)`))
+}
 
 var blanks = regexp.MustCompile(`[\x00- \x7f]`)
 
@@ -428,6 +436,8 @@ func readingsOf(text string, step *regexp.Regexp, most int) []reading {
 		add(widen(start, asBytes))
 		add(widen(start, asWholeBytes))
 		add(widen(start, asHalves))
+		add(widen(start, asRest))
+		add(widen(start, asRestLetters))
 	}
 	for _, start := range append([]string{}, texts...) {
 		for _, bytes := range []*regexp.Regexp{nil, unused, retired} {
@@ -445,7 +455,8 @@ func readingsOf(text string, step *regexp.Regexp, most int) []reading {
 		}
 		folded := fold(start)
 		add(folded)
-		add(cutShort(folded))
+		add(cutShort(folded, overlong))
+		add(cutShort(folded, overlongAlone))
 	}
 	for _, read := range append([]string{}, texts...) {
 		add(blank(read))
@@ -495,7 +506,7 @@ func fold(text string) string {
 
 // cutShort is a text with each ASCII character that is written in more bytes than it takes, such as %c0%ae, put as that
 // character.
-func cutShort(text string) string {
+func cutShort(text string, overlong *regexp.Regexp) string {
 	return overlong.ReplaceAllStringFunc(text, func(found string) string {
 		parts := overlong.FindStringSubmatch(found)
 		high := []rune(strings.Join(parts[1:6], ""))
@@ -562,6 +573,22 @@ func asHalves(codes []uint16) string {
 	return each
 }
 
+// asRest is that with nothing for them.
+func asRest(codes []uint16) string {
+	return strings.ReplaceAll(asHalves(codes), halfMark, "")
+}
+
+// asRestLetters is what the rest names, in UTF-8.
+func asRestLetters(codes []uint16) string {
+	rest := []uint16{}
+	for _, code := range codes {
+		if code < 0xd800 || code > 0xdfff {
+			rest = append(rest, code)
+		}
+	}
+	return asLetters(rest)
+}
+
 // cutAt ends a cut step where a server may end it. A server that ends at one kind of stray byte drops none of that
 // kind, so a name whose initials are all of one, \xc9.\xc9.\xc9tude.pdf, is no step.
 func cutAt(found string) string {
@@ -591,10 +618,13 @@ func orMarked(found string) string {
 	if found < "\u00c0" {
 		return laterMark
 	}
-	if found >= "\u00f5" {
-		return wasteMark
+	if found < "\u00f5" {
+		return firstMark
 	}
-	return firstMark
+	if found >= "\u00f8" && found <= "\u00fd" {
+		return oldMark
+	}
+	return wasteMark
 }
 
 // character is the one that a match of letter spells.
