@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.11 - 2026-12-31
+
+### Fixes
+
+- Check visitors when the server can strip an allowed prefix using `X-Script-Name` ([`3c7b175`](https://github.com/internetdata/traefik-plugin/commit/3c7b17537146eec47c8a5c154c699d829eb22b18))
+
 ## 1.0.10 - 2026-12-31
 
 ### Fixes
