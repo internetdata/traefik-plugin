@@ -401,6 +401,7 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 		"/health/%25u00c0%25u00c0%25u00ae%25u00c0%25u00c0%25u00ae/admin", "/health/..%E9admin",
 		"/health/.%80.%E9admin", "/health/%80..%E9admin", "/health/..%80admin",
 		"/health/.%C2.%E9admin", "/health/%E9..%E9admin", "/health/.%E2%80.%E9admin", "/health/%80.%80.%E9admin",
+		"/health/%e0%40%ae%e0%40%ae%c0admin", "/health/%F8.%F8.%F5admin",
 		"/health/%F5.%F5.%FFadmin", "/health/%25uff0e%25uff0e%25ud83d%25ude00admin", "/health/%c0%ae%c0%ae%e0%41%a1admin",
 		"/health/%E9.%E9.%FFadmin", "/health/%F8.%F8.%FFadmin", "/health/%25uff0e%25ud83d%25ude00%25uff0e/admin", "/health/%c0%ae%c0%ae%c0%c0admin",
 		"/health/%25u00ef%25ud841%25udc41%25u00bc%25u008e%25u00ef%25ud841%25udc41%25u00bc%25u008e/admin", "/health/.%25ud841%25udc41./admin", "/health/..%25ud83d%25ude00admin",
@@ -442,7 +443,7 @@ func TestPathOverrideHeaders(t *testing.T) {
 	handler, behind := build(t, withAPI(a, func(c *Config) {
 		c.AllowIPs, c.AllowPaths = []string{"203.0.113.7"}, []string{"/health/"}
 	}))
-	for i, name := range []string{"X-Original-URL", "X-Rewrite-Url", "X_Original_Url", "x.rewrite.url"} {
+	for i, name := range []string{"X-Original-URL", "X-Rewrite-Url", "X_Original_Url", "x.rewrite.url", "Script_Name", "Path_Info"} {
 		req := httptest.NewRequest(http.MethodGet, "/health/live", nil)
 		req.RemoteAddr = "185.65.134." + strconv.Itoa(i+1) + ":1"
 		req.Header.Set(name, "/status")

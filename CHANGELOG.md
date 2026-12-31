@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.10 - 2026-12-31
+
+### Fixes
+
+- Check the visitor when a header can send a request for an allowed path to a different page. An address you allowed still gets through ([`939a252`](https://github.com/internetdata/traefik-plugin/commit/939a252d3ead3a456213e213871868f43e9d6d93))
+- Check more paths that can leave an allowed directory and leave file names with a dot beside an emoji alone ([`939a252`](https://github.com/internetdata/traefik-plugin/commit/939a252d3ead3a456213e213871868f43e9d6d93))
+
 ## 1.0.9 - 2026-12-31
 
 ### Fixes

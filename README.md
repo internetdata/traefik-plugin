@@ -17,7 +17,7 @@ experimental:
   plugins:
     internetdata:
       moduleName: github.com/internetdata/traefik-plugin
-      version: v1.0.9
+      version: v1.0.10
 ```
 
 3. Define a middleware in the dynamic configuration, and name it on the routers that should have it:
@@ -116,7 +116,7 @@ Your service gets a header for each thing that is known, and none for what isn't
 | `action` | `block` | `block` answers a visitor who matches with a `403`; `log` lets them through marked |
 | `trustedProxies` | | Addresses and ranges of the proxies in front of Traefik |
 | `allowIps` | | Addresses and ranges never looked up |
-| `allowPaths` | | Skip lookups for paths starting with one of these prefixes, such as `/webhooks/`. A path that can lead outside the prefix, or a request with `X-Original-URL` or `X-Rewrite-URL`, still gets checked unless the address is in `allowIps` |
+| `allowPaths` | | Skip lookups for paths starting with one of these prefixes, such as `/webhooks/`. A path that can lead outside the prefix, or a request with `X-Original-URL`, `X-Rewrite-URL`, `SCRIPT_NAME` or `PATH_INFO`, still gets checked unless the address is in `allowIps` |
 | `blockMessage` | | The sentence a refused visitor reads, in place of one naming what was found |
 | `failClosed` | `false` | `true` refuses visitors while a lookup can't be made, or a database it was reading is gone, unless `action` is `log` |
 | `forward` | `true` | Whether your service gets the headers |
