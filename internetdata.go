@@ -229,12 +229,23 @@ func (m *middleware) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 }
 
 func (m *middleware) allowed(ip net.IP, req *http.Request) bool {
-	for _, prefix := range m.allowPaths {
-		if strings.HasPrefix(req.URL.Path, prefix) {
-			return !evasive(req.URL) || inRanges(ip, m.allowIPs)
-		}
+	if inRanges(ip, m.allowIPs) {
+		return true
 	}
-	return inRanges(ip, m.allowIPs)
+	for _, prefix := range m.allowPaths {
+		if !strings.HasPrefix(req.URL.Path, prefix) {
+			continue
+		}
+		// Some servers route by a header instead of the request path.
+		for name := range req.Header {
+			switch strings.Map(dashed, strings.ToLower(name)) {
+			case "x-original-url", "x-rewrite-url":
+				return false
+			}
+		}
+		return !evasive(req.URL)
+	}
+	return false
 }
 
 // The patterns below read a path with each byte as a character of its own, as latin1 gives it.
@@ -286,14 +297,14 @@ var marks = strings.NewReplacer(firstMark, "", laterMark, "", halfMark, "", oldM
 
 // overlong is ASCII in more bytes of UTF-8 than it takes, %c0%ae, as a server reads it that checks neither the length nor
 // that the later bytes are later bytes: %e0%40%ae is a dot too.
-var overlong = overlongTo(`[^\x00\x{102}]`)
+var overlong = overlongTo(`\x00*[\x00@\x{80}\x{c0}]`, `\x00*([\x00\x01@A\x{80}\x{81}\x{c0}\x{c1}])`, `[^\x00\x{102}]`)
 
-// overlongAlone is that where the last byte alone is checked, so a stray %c0 behind two dots is left for a server to end at.
-var overlongAlone = overlongTo(`[\x{80}-\x{bf}]`)
+// overlongAlone is that where every later byte is checked, so a stray %c0 or %e0%41 behind two dots is left for a server
+// to end at.
+var overlongAlone = overlongTo(`\x00*\x{80}`, `\x00*([\x{80}\x{81}])`, `[\x{80}-\x{bf}]`)
 
-func overlongTo(last string) *regexp.Regexp {
-	return regexp.MustCompile(strings.NewReplacer("NONE", `\x00*[\x00@\x{80}\x{c0}]`,
-		"HIGH", `\x00*([\x00\x01@A\x{80}\x{81}\x{c0}\x{c1}])`).Replace(
+func overlongTo(none, high, last string) *regexp.Regexp {
+	return regexp.MustCompile(strings.NewReplacer("NONE", none, "HIGH", high).Replace(
 		`(?:([\x{c0}\x{c1}])|\x{e0}HIGH|\x{f0}NONEHIGH|\x{f8}NONENONEHIGH|\x{fc}NONENONENONEHIGH)[\x00\x{102}]*(` + last + `)`))
 }
 
@@ -421,58 +432,62 @@ func settled(path string) bool {
 //
 // It stops once they hold more than most bytes, which is more than evasive goes through.
 func readingsOf(text string, step *regexp.Regexp, most int) []reading {
-	texts := []string{}
+	reads := []reading{}
+	at := map[string]int{}
 	held := 0
-	add := func(read string) {
-		if held <= most && !contains(texts, read) {
-			texts = append(texts, read)
+	add := func(read string, with *regexp.Regexp) {
+		if i, ok := at[read]; ok {
+			if with == dots {
+				reads[i].step = dots
+			}
+			return
+		}
+		if held <= most {
+			at[read] = len(reads)
+			reads = append(reads, reading{read, with})
 			held += len(read)
 		}
 	}
-	add(text)
-	add(blank(text))
-	for _, start := range append([]string{}, texts...) {
-		add(widen(start, asLetters))
-		add(widen(start, asBytes))
-		add(widen(start, asWholeBytes))
-		add(widen(start, asHalves))
-		add(widen(start, asRest))
-		add(widen(start, asRestLetters))
+	add(text, step)
+	add(blank(text), step)
+	for _, start := range append([]reading{}, reads...) {
+		add(widen(start.text, asLetters), start.step)
+		add(widen(start.text, asBytes), start.step)
+		add(widen(start.text, asWholeBytes), start.step)
+		add(widen(start.text, asHalves), start.step)
+		add(widen(start.text, asHalfLetters), start.step)
+		add(widen(start.text, asRest), stepUp)
+		add(widen(start.text, asRestLetters), stepUp)
 	}
-	for _, start := range append([]string{}, texts...) {
+	for _, start := range append([]reading{}, reads...) {
 		for _, bytes := range []*regexp.Regexp{nil, unused, retired} {
-			kept := start
+			kept := start.text
 			if bytes != nil {
-				kept = bytes.ReplaceAllString(start, "")
+				kept = bytes.ReplaceAllString(start.text, "")
 			}
-			add(kept)
-			add(loneLeads.ReplaceAllString(kept, "${1}"))
+			add(kept, start.step)
+			add(loneLeads.ReplaceAllString(kept, "${1}"), start.step)
 		}
 	}
-	for _, start := range append([]string{}, texts...) {
+	for _, start := range append([]reading{}, reads...) {
 		if held > most {
 			break
 		}
-		folded := fold(start)
-		add(folded)
-		add(cutShort(folded, overlong))
-		add(cutShort(folded, overlongAlone))
+		folded := fold(start.text)
+		add(folded, start.step)
+		add(cutShort(folded, overlong), start.step)
+		add(cutShort(folded, overlongAlone), start.step)
 	}
-	for _, read := range append([]string{}, texts...) {
-		add(blank(read))
+	for _, read := range append([]reading{}, reads...) {
+		add(blank(read.text), read.step)
 	}
-	reads := []reading{}
-	for _, read := range texts {
-		reads = append(reads, reading{read, step})
-	}
-	for _, read := range append([]string{}, texts...) {
+	for _, read := range append([]reading{}, reads...) {
 		if held > most {
 			break
 		}
-		marked := cutStep.ReplaceAllStringFunc(strays.ReplaceAllStringFunc(read, orMarked), cutAt)
-		if strayless := marks.Replace(marked); !contains(texts, strayless) {
-			add(strayless)
-			reads = append(reads, reading{strayless, stepUp})
+		marked := cutStep.ReplaceAllStringFunc(strays.ReplaceAllStringFunc(read.text, orMarked), cutAt)
+		if strayless := marks.Replace(marked); strayless != read.text {
+			add(strayless, stepUp)
 		}
 	}
 	return reads
@@ -573,7 +588,20 @@ func asHalves(codes []uint16) string {
 	return each
 }
 
-// asRest is that with nothing for them.
+// asHalfLetters is what %u00af names in UTF-8, with a mark for each half of a character past U+FFFF.
+func asHalfLetters(codes []uint16) string {
+	each := ""
+	for _, code := range codes {
+		if code >= 0xd800 && code <= 0xdfff {
+			each += halfMark
+		} else {
+			each += latin1(string(rune(code)))
+		}
+	}
+	return each
+}
+
+// asRest keeps the low bytes of the codes left after the server drops both halves.
 func asRest(codes []uint16) string {
 	return strings.ReplaceAll(asHalves(codes), halfMark, "")
 }
@@ -621,7 +649,7 @@ func orMarked(found string) string {
 	if found < "\u00f5" {
 		return firstMark
 	}
-	if found >= "\u00f8" && found <= "\u00fd" {
+	if found < "\u00fe" {
 		return oldMark
 	}
 	return wasteMark

@@ -116,7 +116,7 @@ Your service gets a header for each thing that is known, and none for what isn't
 | `action` | `block` | `block` answers a visitor who matches with a `403`; `log` lets them through marked |
 | `trustedProxies` | | Addresses and ranges of the proxies in front of Traefik |
 | `allowIps` | | Addresses and ranges never looked up |
-| `allowPaths` | | Path prefixes never looked up, such as `/webhooks/` |
+| `allowPaths` | | Skip lookups for paths starting with one of these prefixes, such as `/webhooks/`. A path that can lead outside the prefix, or a request with `X-Original-URL` or `X-Rewrite-URL`, still gets checked unless the address is in `allowIps` |
 | `blockMessage` | | The sentence a refused visitor reads, in place of one naming what was found |
 | `failClosed` | `false` | `true` refuses visitors while a lookup can't be made, or a database it was reading is gone, unless `action` is `log` |
 | `forward` | `true` | Whether your service gets the headers |
