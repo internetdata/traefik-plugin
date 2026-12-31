@@ -443,7 +443,7 @@ func TestPathOverrideHeaders(t *testing.T) {
 	handler, behind := build(t, withAPI(a, func(c *Config) {
 		c.AllowIPs, c.AllowPaths = []string{"203.0.113.7"}, []string{"/health/"}
 	}))
-	for i, name := range []string{"X-Original-URL", "X-Rewrite-Url", "X_Original_Url", "x.rewrite.url", "Script_Name", "Path_Info"} {
+	for i, name := range []string{"X-Original-URL", "X-Rewrite-Url", "X_Original_Url", "x.rewrite.url", "Script_Name", "Path_Info", "X-Script-Name"} {
 		req := httptest.NewRequest(http.MethodGet, "/health/live", nil)
 		req.RemoteAddr = "185.65.134." + strconv.Itoa(i+1) + ":1"
 		req.Header.Set(name, "/status")

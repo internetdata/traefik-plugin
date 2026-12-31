@@ -239,7 +239,7 @@ func (m *middleware) allowed(ip net.IP, req *http.Request) bool {
 		// Some servers route by a header instead of the request path.
 		for name := range req.Header {
 			switch strings.Map(dashed, strings.ToLower(name)) {
-			case "x-original-url", "x-rewrite-url", "script-name", "path-info":
+			case "x-original-url", "x-rewrite-url", "script-name", "path-info", "x-script-name":
 				return false
 			}
 		}
