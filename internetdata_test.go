@@ -448,7 +448,9 @@ func TestAStepOutRightAfterAnAllowedPath(t *testing.T) {
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 		return a.count() - before
 	}
-	for i, target := range []string{"/assets../admin", "/assets%2e%2e/admin", "/assets%252e%252e/admin", "/assets..", "/assets-v2../admin", "/assets/img../admin"} {
+	for i, target := range []string{"/assets../admin", "/assets%2e%2e/admin", "/assets%252e%252e/admin", "/assets..", "/assets-v2../admin", "/assets/img../admin",
+		"/assets/img..%E9/admin", "/assets-v2..%80/admin", "/assets/img.%80./admin", "/assets/img..%00x", "/assets/img..%2500x", "/assets-v2..%20%00x",
+		"/assets/img..%F0%80%80%80x", "/assets/img..%C0%2580x", "/assets%EF%BC%8E%EF%BC%8E%00x", "/assets/img%c0%ae%c0%ae%00x"} {
 		if at(target, "185.65.134."+strconv.Itoa(i+1)) != 1 {
 			t.Errorf("%s was not looked up", target)
 		}
@@ -456,6 +458,20 @@ func TestAStepOutRightAfterAnAllowedPath(t *testing.T) {
 	for _, target := range []string{"/assets", "/assets/app.js", "/assets-v2/app.js", "/assets.json", "/assets/caf%C3%A9.png", "/assets/hm..%20a.txt", "/assets/wait.../a"} {
 		if at(target, "185.65.134.99") != 0 {
 			t.Errorf("%s was looked up", target)
+		}
+	}
+}
+
+func TestAnAllowedPathThatEndsInADot(t *testing.T) {
+	a := newAPI(t, paid)
+	handler, _ := build(t, withAPI(a, func(c *Config) { c.AllowPaths = []string{"/assets."} }))
+	for target, want := range map[string]int{"/assets.../admin": 1, "/assets../admin": 1, "/assets.%20x": 1, "/assets.css": 0, "/assets.v2/a.css": 0} {
+		before := a.count()
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.RemoteAddr = "185.65.134." + strconv.Itoa(len(target)) + ":1"
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+		if got := a.count() - before; got != want {
+			t.Errorf("%s was looked up %d times, want %d", target, got, want)
 		}
 	}
 }

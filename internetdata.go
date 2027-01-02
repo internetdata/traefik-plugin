@@ -243,7 +243,9 @@ func (m *middleware) allowed(ip net.IP, req *http.Request) bool {
 				return false
 			}
 		}
-		return !evasive(req.URL) && (!strings.HasSuffix(prefix, ".") || settled(req.URL.Path))
+		// The dot a prefix ends in can begin a step: /assets.../admin is ../admin to a server that puts a folder in place of
+		// /assets.
+		return !evasive(req.URL) && (!strings.HasSuffix(prefix, ".") || (settled(req.URL.Path) && !dots.MatchString(req.URL.Path[len(prefix):])))
 	}
 	return false
 }
@@ -258,11 +260,24 @@ func (m *middleware) allowed(ip net.IP, req *http.Request) bool {
 var dots = regexp.MustCompile(`(?:^|[/\\])\x00*\.\x00*(?:\.\x00*(?:[/\\;?#\x00]|$)|[/\\;?#]|$)|` +
 	`[^./\\\x00]\x00*\.\x00*\.\x00*(?:[/\\;?#]|$)`)
 
+// A server can also end the path at a NUL, behind the two dots that end a name: /assets/img..%00x. blank marks a space with
+// the same byte, and /assets/hm..%20a.txt leads nowhere, so dots ahead of one count only in a path that holds a NUL too, in
+// whichever round each of them shows.
+var nameEnded = regexp.MustCompile(`[^./\\\x00]\x00*\.\x00*\.\x00`)
+
+const laterByte = `(?:\x{80}|%(?:25)*80)`
+
+// Half of a character past U+FFFF, %ude00, is no NUL, though its last byte is zero.
+var escapedNul = regexp.MustCompile(`(?i)%(?:25)*(?:00|u(?:[0-9abcef][0-9a-f]|d[0-7])00)|(?:\x{c0}|%(?:25)*c0)` + laterByte +
+	`|(?:\x{e0}|%(?:25)*e0)` + laterByte + `{2}|(?:\x{f0}|%(?:25)*f0)` + laterByte + `{3}|(?:\x{f8}|%(?:25)*f8)` + laterByte +
+	`{4}|(?:\x{fc}|%(?:25)*fc)` + laterByte + `{5}`)
+
 var escape = regexp.MustCompile(`(?i)%\x00*([0-9a-f])\x00*([0-9a-f])`)
 
 // stepUp is a step up alone, for a text read more loosely: \xc9./x with its stray byte out is no step in place, nor is
 // 50%if./b, where %if is a slash to a decoder that counts on past F.
-var stepUp = regexp.MustCompile(`(?:^|[/\\])\x00*\.\x00*\.\x00*(?:[/\\;?#\x00]|$)`)
+var stepUp = regexp.MustCompile(`(?:^|[/\\])\x00*\.\x00*\.\x00*(?:[/\\;?#\x00]|$)|` +
+	`[^./\\\x00]\x00*\.\x00*\.\x00*(?:[/\\;?#]|$)`)
 
 // wideEscapes are %u002e, several together, since a character past U+FFFF is written as two.
 var wideEscapes = regexp.MustCompile(`(?i)(?:%\x00*u(?:\x00*[0-9a-f]){4})+`)
@@ -364,12 +379,14 @@ func evasive(url *url.URL) bool {
 		return dots.MatchString(url.Path)
 	}
 	texts := []reading{{latin1(url.Path), dots}}
+	hasNul, endsThere := strings.Contains(url.Path, "\x00"), false
 	seen := map[string]bool{}
 	done := 0
 	for round := 0; round < rounds; round++ {
 		next := []reading{}
 		for _, from := range texts {
 			text := manyBlanks.ReplaceAllString(from.text, sixBlanks)
+			hasNul = hasNul || escapedNul.MatchString(text)
 			reads := readingsOf(text, from.step, work-done)
 			for _, read := range reads {
 				done += len(read.text)
@@ -378,7 +395,8 @@ func evasive(url *url.URL) bool {
 				return true
 			}
 			for _, read := range reads {
-				if read.step.MatchString(read.text) {
+				endsThere = endsThere || (strings.Contains(read.text, ".") && nameEnded.MatchString(read.text))
+				if read.step.MatchString(read.text) || (hasNul && endsThere) {
 					return true
 				}
 				// Without a percent sign, no later round reads it any other way.
