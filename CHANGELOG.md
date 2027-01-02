@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.12 - 2027-01-02
+
+### Fixes
+
+- Check the visitor at a path such as `/assets../admin` when `/assets` is allowed. A server that puts a folder in the prefix's place could open a folder beside it with no check ([`3d211fb`](https://github.com/internetdata/traefik-plugin/commit/3d211fb678aa512a296cfd04e64562e393071230))
+
 ## 1.0.11 - 2026-12-31
 
 ### Fixes
