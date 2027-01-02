@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.13 - 2027-01-02
+
+### Fixes
+
+- Check the visitor at more spellings of a path out of `/assets`, such as `/assets/img..%E9/admin` and `/assets/img..%00x` ([`ab54880`](https://github.com/internetdata/traefik-plugin/commit/ab548801530acd8b892e6c4c62957c7f229cef3e))
+- Check the visitor at `/assets.../admin` when `/assets.` is allowed ([`ab54880`](https://github.com/internetdata/traefik-plugin/commit/ab548801530acd8b892e6c4c62957c7f229cef3e))
+
 ## 1.0.12 - 2027-01-02
 
 ### Fixes
