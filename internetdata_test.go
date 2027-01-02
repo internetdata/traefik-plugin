@@ -438,6 +438,28 @@ func TestWhoIsNotLookedUp(t *testing.T) {
 	}
 }
 
+func TestAStepOutRightAfterAnAllowedPath(t *testing.T) {
+	a := newAPI(t, paid)
+	handler, _ := build(t, withAPI(a, func(c *Config) { c.AllowPaths = []string{"/assets"} }))
+	at := func(target, ip string) int {
+		before := a.count()
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.RemoteAddr = ip + ":1"
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+		return a.count() - before
+	}
+	for i, target := range []string{"/assets../admin", "/assets%2e%2e/admin", "/assets%252e%252e/admin", "/assets..", "/assets-v2../admin", "/assets/img../admin"} {
+		if at(target, "185.65.134."+strconv.Itoa(i+1)) != 1 {
+			t.Errorf("%s was not looked up", target)
+		}
+	}
+	for _, target := range []string{"/assets", "/assets/app.js", "/assets-v2/app.js", "/assets.json", "/assets/caf%C3%A9.png", "/assets/hm..%20a.txt", "/assets/wait.../a"} {
+		if at(target, "185.65.134.99") != 0 {
+			t.Errorf("%s was looked up", target)
+		}
+	}
+}
+
 func TestPathOverrideHeaders(t *testing.T) {
 	a := newAPI(t, paid)
 	handler, behind := build(t, withAPI(a, func(c *Config) {

@@ -254,7 +254,9 @@ func (m *middleware) allowed(ip net.IP, req *http.Request) bool {
 // the marks a path itself ends at. A NUL stands here for any control character, space, DEL or stray byte: nothing to one
 // server and the end of the path to another, so any number may stand between two characters and after the last. After a lone
 // dot it is no end, since ". Notes.txt" steps nowhere.
-var dots = regexp.MustCompile(`(?:^|[/\\])\x00*\.\x00*(?:\.\x00*(?:[/\\;?#\x00]|$)|[/\\;?#]|$)`)
+// A name that ends in two dots counts too: a server that puts a folder in place of /assets reads /assets../admin as a step up.
+var dots = regexp.MustCompile(`(?:^|[/\\])\x00*\.\x00*(?:\.\x00*(?:[/\\;?#\x00]|$)|[/\\;?#]|$)|` +
+	`[^./\\\x00]\x00*\.\x00*\.\x00*(?:[/\\;?#]|$)`)
 
 var escape = regexp.MustCompile(`(?i)%\x00*([0-9a-f])\x00*([0-9a-f])`)
 
